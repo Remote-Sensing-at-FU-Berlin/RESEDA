@@ -1,0 +1,673 @@
+---
+title: "Week 8a: Random Forest classification"
+subtitle: "How to perform a Random Forest classification  for Berlin"
+author: "Remote Sensing and Geoinformatics | Freie Universität Berlin"
+
+lang: en
+
+execute:
+  eval: false
+  echo: true
+
+format:
+  html:
+    fig-format: svg
+    fig-height: 4
+    fig-width: 6
+    number-sections: false
+    toc: true
+    toc-depth: 3
+    toc-location: right
+    code-fold: true
+    code-summary: "Show code"
+    code-tools:
+      source: false
+      toggle: true
+---
+
+## Contents
+
+In the previous sessions, you created a Best-Available-Pixel (BAP) composite and spectral-temporal metrics (STMs) from Sentinel-2 observations in **2020**. We now use these products to map four broad land-cover classes in a **6 × 6 km area in western Berlin**.
+
+We work through one complete classification using the **June BAP** together. For homework, you repeat the same workflow with **EVI-STMs**. Combining both datasets is an **optional extension**.
+
+By the end, you should be able to distinguish predictors from reference labels, train a Random Forest, interpret a confusion matrix and create a land-cover map.
+
+- [Data and target classes](#data-and-target-classes)
+- [Review reference data in QGIS](#review-reference-data-in-qgis)
+- [Function reference](#function-reference)
+- [Start the BAP classification](#step-1-read-the-june-bap)
+- [Homework with EVI-STMs](#homework-classification-with-evi-stms)
+- [Optional combination](#optional-combine-bap-and-stms)
+- [Submission](#what-to-submit)
+
+## Data and target classes
+
+The Input data can be found here: https://box.fu-berlin.de/s/TPpMGLN2Ztcra9X
+
+You could also work with your own data from the last two weeks but if your want to be sure use simply the ones provided.
+
+The BAP contains **ten spectral bands**, with a target date of **1 June 2020**. As a reminder - its pixels can come from different acquisition dates around that target date. The STM file contains **nine statistics of the EVI during 2020**. Both rasters have 10 m pixels and the same grid. 
+
+The reference labels come from the **LBM-DE 2021** of the German Federal Agency for Cartography and Geodesy (BKG), using its CLC classes. We use selected CLC Level-3 codes to define four teaching classes:
+
+| Class ID | Land cover class  | CLC codes | Training samples | Validation samples |
+|:--------:|-------------------|:---------:|-----------------:|-------------------:|
+| 1        | Water             | 511, 512  | 85               | 42                 |
+| 2        | Deciduous forest  | 311       | 46               | 9                  |
+| 3        | Grassland         | 231, 321  | 62               | 13                 |
+| 4        | Built-up areas    | 111, 121  | 64               | 13                 |
+| 5        | Coniferous forest | 312       | 58               | 24                 |
+|          | **Total**         |           | **315**          | **101**            |
+
+: Land cover classes derived from LBM-DE 2021 and the number of 
+training and validation samples per class. {#tbl-reference-data}
+
+This is a **custom grouping**, not the standard CLC Level-1 legend. For example, CLC Level 1 combines forests with other semi-natural areas and includes urban green areas within artificial surfaces. The built-up class here is a category, not an estimate of sealing percentage.
+The reference data are derived from the German land cover model (LBM-DE 2021). Five land cover classes were selected for this exercise (@tbl-reference-data). Mixed forests were excluded from 
+the reference samples to provide a clearer distinction between deciduous and coniferous forests. For built-up areas, an additional imperviousness filter was applied.
+
+Training and validation samples are spatially separated. Note that 
+the number of samples differs between classes, which should be 
+considered when interpreting the classification accuracy.
+
+**Hint:** Arable land is excluded from the reference set. Any arable or other unrepresented surfaces still present in the image may receive an unsuitable label from one of our four classes.
+
+::: {.callout-note}
+**What about forest types?**
+
+CLC distinguishes broad-leaved forest (311), coniferous forest (312) and mixed forest (313). Broad-leaved or coniferous trees dominate the first two classes with a share above 75%; mixed forest contains substantial shares of both types, approximately 25–75% each. Several conifer species together are still coniferous forest. These labels describe mapped areas, which can contain variation between 10 m pixels. We keep all three types together as **Forest** in this introductory exercise.
+:::
+
+The supplied reference set contains **315 training and 101 validation points**. All points from a source polygon belong to the same split. The points have already been restricted to this image footprint,
+
+::: {.callout-important}
+**Set up your working folder**
+
+Copy your two supplied raster files from the`data` folder:
+
+- `BAP_20200601_reflectance.tif`
+- `STM_EVI_20200101_20201231.tif`
+
+The GeoPackage is included at `data/reference/reference_points.gpkg`.
+:::
+
+## Review reference data in QGIS
+
+Reference labels are **candidate labels derived from a map**, not verified ground truth. The map refers to **2021**, whereas our imagery refers to **2020**. Review the references before inspecting model predictions.
+
+1. Add the June BAP to QGIS. In **Layer Properties → Symbology**, select **Multiband color**. Use for instance a colour-infrared view, such as Red = band 8, Green = band 3 and Blue = band 2. Adjust the display stretch if necessary.
+2. Add `berlin_aoi_reference.gpkg` with the sample points. Choose **Categorized** symbology using `class_name`, then click **Classify**. Zoom to the BAP layer.
+3. Inspect **at least three points per class**. Check the point location and its surroundings: does the assigned class seem plausible.
+4. As this is a tutorial, we are not doing a proper review of all training data. We could for instance set points that are unsuitable or cannot be assigned confidently to a quality attribute e.g. **`keep = 0`**; otherwise we could retain `keep = 1`.
+
+Document one plausible and one questionable location using their `sample_id`. This spot check does not certify all remaining labels. It might also be hard to verify mixed forest or a change between 2020 and 2021. Do not change labels merely to agree with later predictions.
+
+## Function reference
+
+| Function | Purpose |
+|---|---|
+| `rast()`, `vect()` | Read raster and vector data |
+| `plotRGB()`, `plot()` | Display images, reference points and maps |
+| `extract()` | Read predictor values at reference points |
+| `factor()` | Define the categorical response |
+| `randomForest()` | Train a Random Forest |
+| `predict()` | Predict classes at validation points |
+| `terra::predict()` | Apply the model to a raster |
+| `table()` | Build a confusion matrix |
+| `compareGeom()` | Check that two rasters use the same grid |
+| `c()` | Combine the bands of raster objects |
+
+## Step 1: Read the June BAP
+
+We need two packages. Install them once, then load them whenever you start a new R session.
+
+```{r}
+#| label: setup-bap
+
+# Install the required packages if they are not yet installed.
+# install.packages(c("terra", "randomForest"))
+
+library(terra)         # Spatial raster and vector data processing
+library(randomForest)  # Random Forest classification and regression
+
+
+# Set your working directory!
+
+# Load the Best Available Pixel (BAP) composite
+bap <- rast("data/BAP_20200601_reflectance.tif")
+
+# Inspect the BAP composite:
+# Check the layer names and the number of spectral bands.
+names(bap)
+nlyr(bap)
+
+# Define the predictor variables for the classification.
+# In this tutorial, we use the spectral bands of the BAP composite.
+# Each band represents one input variable for the Random Forest model.
+# The STMs can be used as alternative predictors in the homework.
+predictors <- bap
+
+# Define and create the output directory for the classification results.
+out_dir <- "output/BAP"
+dir.create(out_dir, recursive = TRUE, showWarnings = FALSE)
+
+# Define the five land cover classes to be distinguished.
+# Each class will be represented by a unique integer ID (1–5).
+class_names <- c("Water", "Deciduous forest", "Grassland",
+                 "Built-up", "Coniferous forest")
+
+# Assign a colour to each land cover class for map visualisation.
+# The order of the colours must match the order of the class names.
+class_colours <- c("#2878B5", "#247443", "#9ACD68",
+                   "#C65D58", "#164C48")
+
+# Create a lookup table linking class IDs, class names and colours.
+# This ensures consistent class labelling and visualisation
+# throughout the classification workflow.
+class_key <- data.frame(class_id = 1:5,
+                        class_name = class_names,
+                        colour = class_colours)
+```
+
+The object `predictors` holds the raster bands used by the model. At this point, it contains the ten BAP bands: BLUE, GREEN, RED, RE1, RE2, RE3, BNIR, NIR, SWIR1 and SWIR2.
+
+## Step 2: Read the reviewed references
+
+```{r}
+#| label: read-reference
+
+# Load the reference points containing the land cover class labels,
+# the training/validation assignment and the quality check from QGIS.
+ref <- vect("data/reference/reference_points.gpkg")
+
+# Transform the reference points to the coordinate reference system (CRS)
+# of the BAP composite to ensure spatial alignment.
+ref <- project(ref, crs(bap))
+
+# Keep only the reference points accepted during the visual inspection
+# in QGIS (keep = 1). Exclude points marked as unsuitable.
+ref <- ref[which(ref$keep == 1), ]
+
+# Check the number of reference points per land cover class
+# and their distribution between training and validation datasets.
+table(ref$class_name, ref$split)
+
+
+# Display the true-colour composite.
+plotRGB(bap, r = 3, g = 2, b = 1, stretch="lin")
+
+# Overlay the reference points on the composite.
+# Assign each point a colour according to its land cover class ID.
+# pch = 16 defines filled circles, and cex controls the point size.
+points(crds(ref), col = class_colours[ref$class_id], pch = 16, cex = 0.5)
+
+# Add a legend showing the land cover classes and their assigned colours.
+legend("topright", legend = class_names, col = class_colours,
+       pch = 16, bg = "white", cex = 0.8)
+```
+
+**Discuss:** 
+1. Are all land cover classes sufficiently represented in both subsets?
+2. Are the reference points well distributed across the study area?
+3. Do the reference points correspond to the expected land cover visible in the composite?
+4. Why is it important to exclude unsuitable or ambiguous reference points before training the model?
+
+## Step 3: Extract predictor values
+
+The model needs a table with **one row per reference point** and **one column per predictor**. The class label is the response variable. The same code below also works with a different predictor raster later.
+
+```{r}
+#| label: extract-values
+
+# Extract the predictor values (spectral bands) at each reference point.
+# ID = FALSE prevents the creation of an additional point ID column.
+x <- extract(predictors, ref, ID = FALSE)
+
+# Retrieve the relevant attributes from the reference points:
+# sample_id: unique identifier of each reference point
+# source_id: identifier of the original reference polygon
+# class_id: numerical land cover class ID
+# split: assignment to training or validation data
+meta <- as.data.frame(ref)[, c("sample_id", "source_id", "class_id", "split")]
+
+# Combine the reference attributes and the extracted predictor values.
+# Each row now represents one reference point.
+samples <- cbind(meta, x)
+
+# Convert the numerical class IDs into a categorical variable (factor).
+# This tells the Random Forest algorithm that we want to perform
+# a classification rather than a regression.
+samples$landcover <- factor(samples$class_id,
+                            levels = 1:5,
+                            labels = class_names)
+
+# Store the names of the predictor variables for later use.
+predictor_names <- names(predictors)
+
+# Check whether all reference points have valid predictor values.
+# Missing or non-finite values may occur, for example, due to data gaps.
+# Stop the workflow instead of automatically removing individual points.
+# This ensures that missing values do not lead to different reference
+# subsets when comparing BAP- and STM-based classifications.
+if (!all(is.finite(as.matrix(x)))) {
+  stop("Missing predictor values: agree on a common reference subset before comparing models.")
+}
+
+# Separate the samples into training and validation datasets.
+training <- samples[samples$split == "training", ]
+validation <- samples[samples$split == "validation", ]
+
+# Check the number of samples per land cover class and subset.
+table(samples$landcover, samples$split)
+
+# Inspect the first six training samples, displaying their land cover
+# labels and the values of the first three predictor variables.
+head(training[, c("landcover", predictor_names[1:3])])
+```
+
+`factor()` tells R that the class IDs represent categories. Using numerical class IDs as the response would instead lead to a regression. Only `predictor_names` enter the model: IDs, coordinates, split labels and other reference attributes are not predictors.
+
+The supplied rasters have complete values at all candidate reference points. If you use another export and encounter missing data, retain the **same common set of usable points** for all runs and repeat the BAP baseline as well. Do not remove a different set of validation points for each model.
+
+**Discuss**:
+1. What does each row and column in the resulting table represent?
+2. Why do we convert the land cover class IDs into a factor?
+3. Why is it important to use identical training and validation samples when comparing different predictor datasets, e.g. composite vs. STM?
+
+### Inspect the class signatures
+
+We use only **training points** to explore class differences. The plot shows mean BAP reflectance for each class. Band positions are evenly spaced for readability; they are not a wavelength scale.
+
+```{r}
+# Calculate the mean reflectance for each spectral band
+# and each land cover class using the training samples.
+# The resulting table contains one row per land cover class
+# and one column per spectral band, plus the class name.
+mean_spectra <- aggregate(training[, names(bap)],
+                          by = list(class = training$landcover), FUN = mean)
+
+# Plot the mean spectral profiles of the five land cover classes.
+# Each line represents the mean reflectance across all bands
+# for one land cover class.
+# Transpose the matrix so that each class is plotted as a separate line.
+# Suppress the default x-axis to add the spectral band names manually.
+matplot(1:nlyr(bap), t(as.matrix(mean_spectra[, -1])),
+        type = "l", lty = 1, lwd = 2, col = class_colours,
+        xaxt = "n", xlab = "Band", ylab = "Mean reflectance")
+
+# Add the spectral band names to the x-axis.
+# las = 2 displays the labels perpendicular to the axis.
+axis(1, at = 1:nlyr(bap), labels = names(bap), las = 2, cex.axis = 0.8)
+
+# Add a legend identifying the spectral profile of each land cover class.
+legend("topleft", legend = mean_spectra$class, col = class_colours,
+       lty = 1, lwd = 2, bty = "n", cex = 0.8)
+
+```
+**Discuss**.
+1. Which classes appear to be particularly easy or difficult to distinguish?
+2. Which spectral bands might be useful for distinguishing deciduous and coniferous forests?
+3. Can we reliably assess spectral separability based on mean values alone?
+
+
+## Step 4: Train the Random Forest
+
+Each tree is trained on a bootstrap sample of the training observations. At each split, only a random subset of predictors is considered. For classification, the trees vote for the output class.
+
+We use **500 trees**, a fixed random seed and the default classification setting for `mtry` (the square root of the number of predictors, rounded down). These are starting settings, not tuned optimal values.
+
+```{r}
+# Set a random seed to ensure reproducibility.
+# Random Forest uses random sampling of training observations
+# and predictor variables during tree construction.
+set.seed(2020)
+
+# Train the Random Forest classification model.
+# x: predictor variables (e.g. spectral reflectance values)
+# y: response variable (categorical land cover classes)
+# ntree: number of decision trees to be grown
+# importance: calculate measures of predictor variable importance
+rf <- randomForest(x = training[, predictor_names, drop = FALSE],
+                   y = training$landcover,
+                   ntree = 500,
+                   importance = TRUE)
+
+# Display a summary of the trained Random Forest model.
+# This includes the number of trees, the number of predictor variables
+# considered at each split (mtry), the estimated out-of-bag (OOB)
+# error rate and the OOB confusion matrix.
+rf
+```
+
+The printed error estimate is based on **out-of-bag (OOB)** predictions. An observation is predicted using trees whose bootstrap samples did not include it. Other observations from the same polygon may still have been included, which is why we also evaluate the separate validation polygons.
+
+```{r}
+#| label: inspect-model
+# How does OOB error change as trees are added?
+plot(rf)
+
+# How much does permuting each predictor affect OOB performance?
+varImpPlot(rf, type = 1)
+```
+
+Variable importance helps describe how the fitted model uses its inputs. Correlated predictors can share importance; the plot does not establish causation.
+
+**Discuss:** 
+1. What do `ntree` and `mtry` control? Can adding more trees repair incorrect reference labels?
+2. What does the OOB error rate tell us? Why do we still need a separate validation dataset?
+
+## Step 5: Assess the classification
+
+We predict the classes at validation points and compare them with their reference labels. These polygons were not used to fit the model.
+
+```{r}
+#| label: validate-model
+
+# Apply the trained Random Forest model to the validation dataset.
+# The model predicts a land cover class for each validation point
+# based on its predictor values.
+validation_prediction <- predict(rf,
+                                  newdata = validation[, predictor_names, drop = FALSE])
+
+# Create a confusion matrix comparing the reference class labels
+# with the predicted class labels.
+# Rows represent the reference classes.
+# Columns represent the predicted classes.
+# Values on the diagonal represent correctly classified samples.
+confusion <- table(Reference = validation$landcover,
+                   Predicted = validation_prediction)
+confusion
+
+# Calculate the overall accuracy (OA).
+# Divide the number of correctly classified validation points
+# by the total number of validation points.
+overall_accuracy <- sum(diag(confusion)) / sum(confusion)
+overall_accuracy
+
+# Calculate the producer's accuracy (PA) for each land cover class.
+# Divide the number of correctly classified points by the total
+# number of reference points belonging to that class.
+# This measures how well a reference class is identified by the model.
+# A low PA indicates a high omission error.
+producer_accuracy <- diag(confusion) / rowSums(confusion)
+
+# Calculate the user's accuracy (UA) for each land cover class.
+# Divide the number of correctly classified points by the total
+# number of points predicted as that class.
+# This measures how reliable the predicted class labels are.
+# A low UA indicates a high commission error.
+user_accuracy <- diag(confusion) / colSums(confusion)
+
+# If no validation point is predicted as a particular class,
+# the user's accuracy for that class is undefined and set to NA.
+user_accuracy[colSums(confusion) == 0] <- NA
+
+# Combine the class-specific accuracy measures into a single table.
+class_accuracy <- data.frame(class = class_names,
+                             producer_accuracy = as.numeric(producer_accuracy),
+                             user_accuracy = as.numeric(user_accuracy))
+class_accuracy
+
+# Save the confusion matrix as a CSV file.
+write.csv(as.data.frame.matrix(confusion),
+          file.path(out_dir, "confusion_matrix.csv"))
+
+# Save the producer's and user's accuracy for each land cover class.
+write.csv(class_accuracy,
+          file.path(out_dir, "class_accuracy.csv"), row.names = FALSE)
+
+# Save a summary of the model performance, including the model name,
+# the number of validation samples and the overall accuracy.
+write.csv(data.frame(model = basename(out_dir),
+                     n_validation = nrow(validation),
+                     overall_accuracy = overall_accuracy),
+          file.path(out_dir, "accuracy_summary.csv"), row.names = FALSE)
+
+# Save the reference and predicted class labels for each validation point.
+# The sample ID allows us to identify individual misclassified points
+# and compare predictions from different models at the same locations.
+write.csv(data.frame(sample_id = validation$sample_id,
+                     reference = validation$landcover,
+                     predicted = validation_prediction),
+          file.path(out_dir, "validation_predictions.csv"), row.names = FALSE)                             
+confusion <- table(Reference = validation$landcover,
+                   Predicted = validation_prediction)
+confusion
+
+# Fraction of validation points with matching labels.
+overall_accuracy <- sum(diag(confusion)) / sum(confusion)
+overall_accuracy
+
+# Producer's accuracy: correct / all reference points of that class.
+producer_accuracy <- diag(confusion) / rowSums(confusion)
+
+# User's accuracy: correct / all points predicted as that class.
+user_accuracy <- diag(confusion) / colSums(confusion)
+user_accuracy[colSums(confusion) == 0] <- NA
+class_accuracy <- data.frame(class = class_names,
+                             producer_accuracy = as.numeric(producer_accuracy),
+                             user_accuracy = as.numeric(user_accuracy))
+class_accuracy
+
+# Save the results in this run's output folder.
+write.csv(as.data.frame.matrix(confusion),
+          file.path(out_dir, "confusion_matrix.csv"))
+write.csv(class_accuracy, file.path(out_dir, "class_accuracy.csv"), row.names = FALSE)
+write.csv(data.frame(model = basename(out_dir),
+                     n_validation = nrow(validation),
+                     overall_accuracy = overall_accuracy),
+          file.path(out_dir, "accuracy_summary.csv"), row.names = FALSE)
+write.csv(data.frame(sample_id = validation$sample_id,
+                     reference = validation$landcover,
+                     predicted = validation_prediction),
+          file.path(out_dir, "validation_predictions.csv"), row.names = FALSE)
+```
+
+Rows are reference classes; columns are predicted classes. Entries on the diagonal are correct predictions. Accuracy values are proportions: multiply by 100 to obtain percentages. `NA` for user's accuracy means that no validation points were predicted as that class.
+
+For example, if a reference grassland point is predicted as forest, the entry occurs in the **Grassland row, Forest column**. It lowers the producer's accuracy of grassland and the user's accuracy of forest.
+
+::: {.callout-important}
+**What does the score describe?**
+
+It describes agreement with the map-derived reference labels at the sampled locations. Many labels may remain unreviewed after a spot check, and the reference year differs from the imagery year. Water and forest dominate the sample. Report class-specific errors as well as the overall value; this is not an area-weighted accuracy estimate for all of Berlin. 
+:::
+
+**Discuss:** 
+1. Which land cover class has the highest and lowest classification accuracy?
+2. Which land cover classes are frequently confused with each other?
+3. Can you explain these misclassifications based on the mean spectral profiles explored earlier?
+4. What does a high producer's accuracy combined with a low user's accuracy indicate?
+5. How does the overall accuracy of the independent validation compare to the OOB accuracy reported during model training?
+6. Would you expect the classification accuracy to improve when using STMs instead of, or in combination with, the BAP composite?
+
+## Step 6: Create the classification map
+
+We apply the fitted model to the raster. The raster band names must match the predictor column names used for training. The small function below translates the predicted class labels into integer IDs 1–4 for export.
+
+```{r}
+#| label: map-model
+# Define a function that returns the predicted land cover class
+# as an integer rather than a categorical label.
+# This allows the predictions to be stored as numerical raster values
+# corresponding to the class IDs (1–5).
+predict_class <- function(model, data, ...) {
+  as.integer(predict(model, newdata = data, type = "response"))
+}
+
+# Apply the trained Random Forest model to the entire predictor raster.
+# For each pixel, the model predicts a land cover class based on
+# the corresponding predictor values.
+# Pixels with missing predictor values are excluded (na.rm = TRUE)
+# and remain NA in the resulting classification.
+classification <- terra::predict(predictors, rf,
+                                  fun = predict_class, na.rm = TRUE)
+
+# Convert the numerical raster into a categorical raster.
+# Assign meaningful class names to the numerical class IDs
+# using the previously defined class lookup table.
+classification <- as.factor(classification)
+levels(classification) <- class_key[, c("class_id", "class_name")]
+
+# Visualise the resulting land cover map using the predefined class colours.
+plot(classification, col = class_colours, main = "Land cover: Berlin 2020")
+
+# Export the classification as a GeoTIFF.
+# INT1U: unsigned 8-bit integer, sufficient for our five class IDs.
+# COMPRESS=LZW: lossless compression to reduce the file size.
+writeRaster(classification, file.path(out_dir, "landcover.tif"),
+            overwrite = TRUE, datatype = "INT1U", gdal = "COMPRESS=LZW")
+
+# Save the lookup table linking class IDs, class names and colours.
+# This information can be used to interpret and visualise the
+# classification in other software, such as QGIS.
+write.csv(class_key, file.path(out_dir, "class_key.csv"), row.names = FALSE)
+
+# Save the trained Random Forest model as an R object.
+# The model can later be loaded using readRDS() and reused
+# without repeating the training process.
+saveRDS(rf, file.path(out_dir, "random_forest.rds"))
+```
+
+Every valid pixel receives one of the four offered classes. Missing predictor values remain gaps; an unrepresented surface is not automatically recognised as “unknown”. The BAP result is now saved in **`output/BAP`**.
+
+To view the result in QGIS, add `landcover.tif` and choose **Paletted/Unique values** in the raster symbology. Click **Classify**, check IDs 1–4, and use `class_key.csv` to assign the same names and colours. Retain any accompanying `.aux.xml` file alongside the GeoTIFF. Compare the map with the BAP.
+
+**Discuss**
+1. Does the spatial distribution of the predicted land cover classes appear plausible? Can you identify areas where the classification is likely to be incorrect?
+2. How are mixed pixels represented in the classification? Can the model identify land cover classes that were not included in the training data?
+3. Does the classification contain information about the uncertainty of individual predictions?
+
+
+### How strongly do the trees agree?
+
+For classification, `type = "prob"` returns the fraction of tree votes for each class. The maximum is the vote fraction of a winning class. It indicates voting agreement or **classifier confidence, not a calibrated probability that the map is correct**.
+
+```{r}
+# Predict the relative fraction of tree votes for each land cover class.
+# The resulting raster contains one layer per class.
+# For each valid pixel, the vote fractions across all classes sum to 1.
+votes <- terra::predict(predictors, rf, type = "prob", na.rm = TRUE)
+
+# Determine the highest vote fraction across all classes for each pixel.
+# The result is a single-layer raster indicating the fraction of trees
+# that voted for the winning class.
+winning_vote <- app(votes, "max")
+
+# Visualise the spatial distribution of the winning vote fraction.
+# High values indicate strong agreement among the decision trees,
+# while low values indicate greater disagreement.
+# Use a fixed range from 0 to 1 to allow comparison between models.
+plot(winning_vote, range = c(0, 1),
+     main = "Winning class: fraction of tree votes")
+
+# Export the winning vote fraction as a GeoTIFF.
+# FLT4S stores continuous values as 32-bit floating-point numbers.
+writeRaster(winning_vote, file.path(out_dir, "winning_vote.tif"),
+            overwrite = TRUE, datatype = "FLT4S", gdal = "COMPRESS=LZW")
+```
+**Discuss:** 
+1. Where is voting agreement low, where is it high? 
+2. Can a pixel be incorrectly classified even if all decision trees agree?
+
+## Homework: classification with EVI-STMs
+
+**Required:** Repeat the classification using only the nine EVI metrics and compare the result with the June BAP classification.
+
+Start from your completed BAP session. Keep the reviewed reference points, their training/validation split and the model settings unchanged. Load the STM raster and inspect its band names. Use the **metrics file**, not the separate information file containing dates or observation counts.
+
+```{r}
+#| label: homework-stm
+stm <- rast("data/STM_EVI_20200101_20201231.tif")
+names(stm)
+nlyr(stm)  # Nine EVI metrics
+
+# Use the STM layers as predictors and save them in a separate output folder.
+predictors <- stm
+out_dir <- "output/STM"
+dir.create(out_dir, recursive = TRUE, showWarnings = FALSE)
+```
+
+**Now run Steps 3–6 again, in order.** Re-extract the values, train a new Random Forest, validate it and create the map. Do not rerun Step 1, because it would reset `predictors` to the BAP. If you restarted R, first run Steps 1–2 to restore the objects, then the STM block above, then Steps 3–6.
+
+The existing BAP model cannot classify different input variables. Merely replacing the raster at the prediction step is not sufficient: **the STM model must be trained with STM values**. The output folders prevent the BAP results from being overwritten.
+
+Use the saved tables to compare both runs:
+
+```{r}
+#| label: compare-bap-stm
+bap_result <- read.csv("output/BAP/accuracy_summary.csv")
+stm_result <- read.csv("output/STM/accuracy_summary.csv")
+rbind(bap_result, stm_result)
+```
+
+Answer these questions using the **confusion matrices and the maps**:
+
+1. Which classes improve or become harder to distinguish with EVI-STMs? Use class-specific results, not only the overall score.
+2. Where do the maps disagree? Show one example at the same location and scale, and suggest an explanation.
+3. How does the information differ? A BAP retains multiple spectral bands, whereas these STMs summarise only EVI. A temporal summary does not average neighbouring pixels; a smoother-looking map is not automatically more accurate.
+
+
+## Optional: combine BAP and STMs
+
+**Question:** Does providing both spectral and temporal information improve this classification?
+
+A multiband raster contains several layers on one spatial grid. `c()` places the bands of two compatible raster objects into one common object:
+
+| Input | Information | Number of bands |
+|---|---|---:|
+| `bap` | June spectral reflectance | 10 |
+| `stm` | Annual EVI statistics | 9 |
+| `combined` | All BAP bands, followed by all EVI metrics | 19 |
+
+For each pixel, the model can now use **19 predictor values**. This operation does not calculate a mean, change the original values or increase the spatial resolution. Both rasters must have the same CRS, extent, resolution and pixel alignment. Our band names are already distinct.
+
+```{r}
+#| label: optional-combination
+# These objects were read in Step 1 and in the homework block.
+compareGeom(bap, stm, stopOnError = TRUE)
+
+# Append the STM bands after the BAP bands.
+combined <- c(bap, stm)
+nlyr(combined)  # 10 + 9 = 19
+names(combined)
+
+predictors <- combined
+out_dir <- "output/combined"
+dir.create(out_dir, recursive = TRUE, showWarnings = FALSE)
+```
+
+**Run Steps 3–6 once more.** Keep the reference points, split and settings unchanged. Compare the combined model with both earlier models. Additional predictors do not guarantee an improvement.
+
+The raster object can be used directly in R. Saving it is only necessary if you want a separate multiband file, for example to inspect in QGIS:
+
+```{r}
+#| label: optional-save-combination
+writeRaster(combined, "output/combined/BAP_STM_2020.tif",
+            overwrite = TRUE, datatype = "FLT4S", gdal = "COMPRESS=LZW")
+```
+
+The output now has 19 bands in the order listed by `names(combined)`. Keep an eye on the additional file size; the original rasters are still unchanged.
+
+If you use validation results to choose or improve a model, they become part of model development. An additional untouched test set would be needed for an independent final assessment.
+
+## What to submit
+
+Submit an organised folder containing your commented R script and a short report with:
+
+1. **Reference review:** one plausible and one questionable location, with `sample_id`, evidence/date and your decision. 
+2. **BAP versus STM:** both validation confusion matrices, overall agreement and an interpretation of two class-specific differences. Explain one spatial disagreement between the maps.
+3. **One QGIS map:** the STM classification with a title, legend, scale bar, year and data sources. Briefly discuss one plausible result and one limitation. A complex layout is not required.
+
+**Optional:** add the combined model's evaluation and explain whether the additional predictors helped. Use the same reference review and split for every run. The combined classification is not required for the main assignment.
+
+## Sources
+
+- [BKG: LBM-DE 2021](https://gdz.bkg.bund.de/index.php/default/open-data/digitales-landbedeckungsmodell-deutschland-stand-2021-lbm-de.html).
+- [Copernicus: CLC nomenclature](https://land.copernicus.eu/content/corine-land-cover-nomenclature-guidelines/html/index.html).
+- [QGIS: editing vector attributes](https://docs.qgis.org/latest/en/docs/user_manual/working_with_vector/editing_geometry_attributes.html).
+- [terra: combine raster bands](https://rspatial.github.io/terra/reference/c.html) and [spatial predictions](https://rspatial.github.io/terra/reference/predict.html).
+- [randomForest: package documentation](https://cran.r-project.org/web/packages/randomForest/randomForest.pdf).
+
+Reference data: © [BKG](https://www.bkg.bund.de) (2026), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Adaptation: Berlin-West subset, aggregation into five classes, sampling in polygon interiors and predefined polygon-level split. Source and licence documents are included in `data/reference`; see its README for preparation details. Satellite predictors: supplied Sentinel-2 BAP and EVI-STM exports for 2020.
