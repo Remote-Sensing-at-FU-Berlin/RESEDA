@@ -1,7 +1,6 @@
 ---
 title: "Week 8b: Random Forest regression"
 subtitle: "Estimate imperviousness in Berlin from EVI spectral-temporal metrics"
-author: "Remote Sensing and Geoinformatics, FU Berlin"
 author: "Remote Sensing and Geoinformatics | Freie Universität Berlin"
 
 lang: en
