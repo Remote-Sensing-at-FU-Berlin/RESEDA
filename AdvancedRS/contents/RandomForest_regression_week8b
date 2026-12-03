@@ -42,6 +42,9 @@ We use the same **6 × 6 km area in western Berlin** and the same 2020 Sentinel-
 
 ## Data and reference
 
+Download the data from here: https://box.fu-berlin.de/s/TPpMGLN2Ztcra9X
+It is the same database as for the classification. Only the reference data differ.
+
 | Role | Dataset | Meaning |
 |---|---|---|
 | Predictors, X (main) | `data/STM_EVI_20200101_20201231.tif` | Nine summaries of the EVI time series in 2020 |
