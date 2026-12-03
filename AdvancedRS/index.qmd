@@ -38,7 +38,7 @@ The seminar is divided into several sections. Select a topic below to open the c
 
 8. [Week 8 - Intro to Random Forest Classification](./contents/RandomForest_Classification_week8.qmd)
 
-9. [Week 8 alternative - Intro to Random Forest Regression](./contents/RandomForest_regression_week8b)
+9. [Week 8 alternative - Intro to Random Forest Regression](./contents/RandomForest_regression_week8b.qmd)
 
 
 :::
