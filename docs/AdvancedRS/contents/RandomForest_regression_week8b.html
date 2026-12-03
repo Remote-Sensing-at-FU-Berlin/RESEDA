@@ -1,0 +1,1653 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="en" xml:lang="en"><head>
+<meta charset="UTF-8">
+<meta name="generator" content="quarto-1.11.9">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
+<meta name="author" content="Remote Sensing and Geoinformatics | Freie Universität Berlin">
+<title>Week 8b: Random Forest regression</title>
+<style>
+/* Default styles provided by pandoc.
+** See https://pandoc.org/MANUAL.html#variables-for-html for config info.
+*/
+span.smallcaps{font-variant: small-caps;}
+div.columns{display: flex; gap: 1.5em;}
+div.column{flex: auto;}
+@media screen {
+div.columns{gap: min(4vw, 1.5em);}
+div.column{overflow-x: auto;}
+}
+div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+ul.task-list{list-style: none;}
+ul.task-list li input[type="checkbox"] {
+  width: 0.8em;
+  margin: 0 0.8em 0.2em -1em; /* quarto-specific, see https://github.com/quarto-dev/quarto-cli/issues/4556 */ 
+  vertical-align: middle;
+}
+/* CSS for syntax highlighting */
+html { -webkit-text-size-adjust: 100%; }
+pre > code.sourceCode { white-space: pre; position: relative; }
+pre > code.sourceCode > span { display: inline-block; line-height: 1.25; }
+pre > code.sourceCode > span:empty { height: 1.2em; }
+.sourceCode { overflow: visible; }
+code.sourceCode > span { color: inherit; text-decoration: inherit; }
+div.sourceCode { margin: 1em 0; }
+pre.sourceCode { margin: 0; }
+@media screen {
+div.sourceCode { overflow: auto; }
+}
+@media print {
+pre > code.sourceCode { white-space: pre-wrap; }
+pre > code.sourceCode > span { text-indent: -5em; padding-left: 5em; }
+}
+pre.numberSource code
+  { counter-reset: source-line 0; }
+pre.numberSource code > span
+  { position: relative; left: -4em; counter-increment: source-line; }
+pre.numberSource code > span > a:first-child::before
+  { content: counter(source-line);
+    position: relative; left: -1em; text-align: right; vertical-align: baseline;
+    border: none; display: inline-block;
+    -webkit-touch-callout: none; -webkit-user-select: none;
+    -khtml-user-select: none; -moz-user-select: none;
+    -ms-user-select: none; user-select: none;
+    padding: 0 4px; width: 4em;
+  }
+pre.numberSource { margin-left: 3em;  padding-left: 4px; }
+div.sourceCode
+  {   }
+@media screen {
+pre > code.sourceCode > span > a:first-child::before { text-decoration: underline; }
+}
+</style>
+
+<script src="../../site_libs/quarto-nav/quarto-nav.js"></script>
+<script src="../../site_libs/clipboard/clipboard.min.js"></script>
+<script src="../../site_libs/quarto-search/autocomplete.umd.js"></script>
+<script src="../../site_libs/quarto-search/fuse.min.js"></script>
+<script src="../../site_libs/quarto-search/quarto-search.js"></script>
+<meta name="quarto:offset" content="../../">
+<link href="../../img/favicon.png" rel="icon" type="image/png">
+<script src="../../site_libs/quarto-html/quarto.js" type="module"></script>
+<script src="../../site_libs/quarto-html/tabsets/tabsets.js" type="module"></script>
+<script src="../../site_libs/quarto-html/scrollable-regions/scrollable-regions.js" type="module"></script>
+<script src="../../site_libs/quarto-html/popper.min.js"></script>
+<script src="../../site_libs/quarto-html/tippy.umd.min.js"></script>
+<script src="../../site_libs/quarto-html/anchor.min.js"></script>
+<link href="../../site_libs/quarto-html/tippy.css" rel="stylesheet">
+<link href="../../site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" id="quarto-text-highlighting-styles">
+<script src="../../site_libs/bootstrap/bootstrap.min.js"></script>
+<link href="../../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
+<link href="../../site_libs/bootstrap/bootstrap-1159979423eb2a977f10591c10392a81.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light"><script id="quarto-search-options" type="application/json">{
+  "location": "navbar",
+  "copy-button": false,
+  "collapse-after": 3,
+  "panel-placement": "end",
+  "type": "textbox",
+  "limit": 50,
+  "keyboard-shortcut": [
+    "f",
+    "/",
+    "s"
+  ],
+  "language": {
+    "search-no-results-text": "No results",
+    "search-matching-documents-text": "matching documents",
+    "search-copy-link-title": "Copy link to search",
+    "search-hide-matches-text": "Hide additional matches",
+    "search-more-match-text": "more match in this document",
+    "search-more-matches-text": "more matches in this document",
+    "search-clear-button-title": "Clear",
+    "search-text-placeholder": "",
+    "search-detached-cancel-button-title": "Cancel",
+    "search-submit-button-title": "Submit",
+    "search-label": "Search"
+  }
+}</script>
+</head>
+<body class="nav-fixed quarto-light"><a id="quarto-skip-link" class="visually-hidden-focusable" href="#quarto-document-content">Skip to main content</a>
+
+<div id="quarto-search-results"></div>
+  <header id="quarto-header" class="headroom fixed-top"><nav class="navbar navbar-expand-lg " data-bs-theme="dark" aria-label="Site"><div class="navbar-container container-fluid">
+      <div class="navbar-brand-container mx-auto">
+    <a href="../../index.html" class="navbar-brand navbar-brand-logo">
+    <img src="../../img/RSG-Logo-RGB.png" alt="" class="navbar-logo light-content"><img src="../../img/RSG-Logo-RGB.png" alt="" class="navbar-logo dark-content"></a>
+  </div>
+          <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarCollapse" aria-controls="navbarCollapse" aria-expanded="false" aria-label="Toggle navigation" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">
+  <span class="navbar-toggler-icon"></span>
+</button>
+          <div class="collapse navbar-collapse" id="navbarCollapse">
+            <ul class="navbar-nav navbar-nav-scroll me-auto">
+<li class="nav-item">
+    <a class="nav-link" href="../../staff/index.html"> 
+<span class="menu-text">Staff</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../../R-Crash-Course/index.html"> 
+<span class="menu-text">R Crash Course</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../../RESEDA/index.html"> 
+<span class="menu-text">RESEDA</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../../About/index.html"> 
+<span class="menu-text">About</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../../AdvancedRS/index.html"> 
+<span class="menu-text">ADVANCED RS</span></a>
+  </li>  
+</ul>
+<ul class="navbar-nav navbar-nav-scroll ms-auto">
+<li class="nav-item compact">
+    <a class="nav-link" href="https://blogs.fu-berlin.de/reseda/"> <i class="bi bi-folder-symlink" role="img">
+</i> 
+<span class="menu-text"></span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="https://github.com/Remote-Sensing-at-FU-Berlin"> <i class="bi bi-github" role="img">
+</i> 
+<span class="menu-text">Github</span></a>
+  </li>  
+  <li class="nav-item compact">
+    <a class="nav-link" href="mailto:marion.stellmes@fu-berlin.de"> <i class="bi bi-envelope" role="img" aria-label="email">
+</i> 
+<span class="menu-text"></span></a>
+  </li>  
+</ul>
+</div> <!-- /navcollapse -->
+            <div class="quarto-navbar-tools">
+</div>
+            <div id="quarto-search" class="" title="Search"></div>
+      </div> <!-- /container-fluid -->
+    </nav></header><!-- content --><div id="quarto-content" class="quarto-container page-columns page-rows-contents page-layout-article page-navbar">
+<!-- sidebar -->
+<!-- margin-sidebar -->
+    <div id="quarto-margin-sidebar" class="sidebar margin-sidebar">
+        <nav id="TOC" role="doc-toc" aria-labelledby="toc-title" class="toc-active"><h2 id="toc-title">On this page</h2>
+   
+  <ul>
+<li><a href="#contents" id="toc-contents" class="nav-link active" data-scroll-target="#contents">Contents</a></li>
+  <li><a href="#data-and-reference" id="toc-data-and-reference" class="nav-link" data-scroll-target="#data-and-reference">Data and reference</a></li>
+  <li><a href="#review-reference-data-in-qgis" id="toc-review-reference-data-in-qgis" class="nav-link" data-scroll-target="#review-reference-data-in-qgis">Review reference data in QGIS</a></li>
+  <li><a href="#function-reference" id="toc-function-reference" class="nav-link" data-scroll-target="#function-reference">Function reference</a></li>
+  <li><a href="#step-1-read-the-stms" id="toc-step-1-read-the-stms" class="nav-link" data-scroll-target="#step-1-read-the-stms">Step 1: Read the STMs</a></li>
+  <li><a href="#step-2-read-the-reference-points" id="toc-step-2-read-the-reference-points" class="nav-link" data-scroll-target="#step-2-read-the-reference-points">Step 2: Read the reference points</a></li>
+  <li>
+<a href="#step-3-extract-predictor-values" id="toc-step-3-extract-predictor-values" class="nav-link" data-scroll-target="#step-3-extract-predictor-values">Step 3: Extract predictor values</a>
+  <ul class="collapse">
+<li><a href="#inspect-the-eviimperviousness-relationship" id="toc-inspect-the-eviimperviousness-relationship" class="nav-link" data-scroll-target="#inspect-the-eviimperviousness-relationship">Inspect the EVI–imperviousness relationship</a></li>
+  </ul>
+</li>
+  <li><a href="#step-4-train-the-random-forest-regression" id="toc-step-4-train-the-random-forest-regression" class="nav-link" data-scroll-target="#step-4-train-the-random-forest-regression">Step 4: Train the Random Forest regression</a></li>
+  <li><a href="#step-5-assess-the-regression" id="toc-step-5-assess-the-regression" class="nav-link" data-scroll-target="#step-5-assess-the-regression">Step 5: Assess the regression</a></li>
+  <li>
+<a href="#step-6-create-the-imperviousness-map" id="toc-step-6-create-the-imperviousness-map" class="nav-link" data-scroll-target="#step-6-create-the-imperviousness-map">Step 6: Create the imperviousness map</a>
+  <ul class="collapse">
+<li><a href="#optional-how-strongly-do-the-trees-agree" id="toc-optional-how-strongly-do-the-trees-agree" class="nav-link" data-scroll-target="#optional-how-strongly-do-the-trees-agree">Optional: How strongly do the trees agree?</a></li>
+  </ul>
+</li>
+  <li><a href="#homework-regression-with-the-june-bap" id="toc-homework-regression-with-the-june-bap" class="nav-link" data-scroll-target="#homework-regression-with-the-june-bap">Homework: regression with the June BAP</a></li>
+  <li><a href="#optional-combine-bap-and-stms" id="toc-optional-combine-bap-and-stms" class="nav-link" data-scroll-target="#optional-combine-bap-and-stms">Optional: combine BAP and STMs</a></li>
+  <li><a href="#what-to-submit" id="toc-what-to-submit" class="nav-link" data-scroll-target="#what-to-submit">What to submit</a></li>
+  <li><a href="#sources" id="toc-sources" class="nav-link" data-scroll-target="#sources">Sources</a></li>
+  </ul></nav>
+    </div>
+<!-- main -->
+<main class="content" id="quarto-document-content" tabindex="-1"><header id="title-block-header" class="quarto-title-block default"><div class="quarto-title">
+<div class="quarto-title-block"><div><h1 class="title">Week 8b: Random Forest regression</h1><button type="button" class="btn code-tools-button dropdown-toggle" id="quarto-code-tools-menu" data-bs-toggle="dropdown" aria-expanded="false"><i class="bi"></i> Code</button><ul class="dropdown-menu dropdown-menu-end" aria-labelelledby="quarto-code-tools-menu"><li><a id="quarto-show-all-code" class="dropdown-item" href="javascript:void(0)" role="button">Show All Code</a></li><li><a id="quarto-hide-all-code" class="dropdown-item" href="javascript:void(0)" role="button">Hide All Code</a></li></ul></div></div>
+<p class="subtitle lead">Estimate imperviousness in Berlin from EVI spectral-temporal metrics</p>
+</div>
+
+
+
+<div class="quarto-title-meta">
+
+    <div>
+    <div class="quarto-title-meta-heading">Author</div>
+    <div class="quarto-title-meta-contents">
+             <p>Remote Sensing and Geoinformatics | Freie Universität Berlin </p>
+          </div>
+  </div>
+    
+  
+    
+  </div>
+  
+
+
+</header><section id="contents" class="level2"><h2 class="anchored" data-anchor-id="contents">Contents</h2>
+<p>In the classification exercise, a Random Forest assigned one land-cover class to each pixel. Here, we predict a <strong>numerical variable: imperviousness density</strong>, the estimated percentage of artificially sealed surface within a 10 m cell. A value of 70 means approximately 70% sealed surface, not a 70% probability of belonging to a class.</p>
+<p>We use the same <strong>6 × 6 km area in western Berlin</strong> and the same 2020 Sentinel-2 products. The <strong>nine EVI spectral-temporal metrics (STMs)</strong> form the main workflow, the <strong>June BAP</strong> is the homework, and combining both is optional. Our reference is a set of <strong>points with imperviousness values from Copernicus Imperviousness Density (IMD) 2021 at 10 m</strong>. The guiding question is: <em>How well can EVI summaries reproduce this reference, and where does a vegetation-based model struggle?</em></p>
+<ul>
+<li><a href="#data-and-reference">Data and reference</a></li>
+<li><a href="#review-reference-data-in-qgis">Review reference data in QGIS</a></li>
+<li><a href="#function-reference">Function reference</a></li>
+<li><a href="#step-1-read-the-stms">Start the STM regression</a></li>
+<li><a href="#homework-regression-with-the-june-bap">Homework with the June BAP</a></li>
+<li><a href="#optional-combine-bap-and-stms">Optional combination</a></li>
+<li><a href="#what-to-submit">Submission</a></li>
+</ul></section><section id="data-and-reference" class="level2"><h2 class="anchored" data-anchor-id="data-and-reference">Data and reference</h2>
+<p>Download the data from here: https://box.fu-berlin.de/s/TPpMGLN2Ztcra9X It is the same database as for the classification. Only the reference data differ.</p>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 33%">
+<col style="width: 33%">
+<col style="width: 33%">
+</colgroup>
+<thead><tr class="header">
+<th>Role</th>
+<th>Dataset</th>
+<th>Meaning</th>
+</tr></thead>
+<tbody>
+<tr class="odd">
+<td>Predictors, X (main)</td>
+<td><code>data/STM_EVI_20200101_20201231.tif</code></td>
+<td>Nine summaries of the EVI time series in 2020</td>
+</tr>
+<tr class="even">
+<td>Predictors, X (homework)</td>
+<td><code>data/BAP_20200601_reflectance.tif</code></td>
+<td>Ten spectral bands of the June 2020 best-available-pixel composite</td>
+</tr>
+<tr class="odd">
+<td>Response, y</td>
+<td><code>data/reference/IMD2021_reference_points.gpkg</code></td>
+<td>Points with imperviousness from Copernicus IMD 2021, 0–100%</td>
+</tr>
+<tr class="even">
+<td>Visual context</td>
+<td>June BAP, dated orthophotos</td>
+<td>Plausibility checks in QGIS</td>
+</tr>
+</tbody>
+</table>
+<p>The STM file contains <code>EVI_maximum</code>, <code>EVI_median</code>, <code>EVI_minimum</code>, <code>EVI_range</code>, <code>EVI_mean</code>, <code>EVI_sd</code>, <code>EVI_p10</code>, <code>EVI_p90</code> and <code>EVI_p90_p10</code>. Do not use the separate <code>_info.tif</code> with dates and observation counts as the predictor stack. The BAP contains the bands <code>BLUE</code>, <code>GREEN</code>, <code>RED</code>, <code>RE1</code>, <code>RE2</code>, <code>RE3</code>, <code>BNIR</code>, <code>NIR</code>, <code>SWIR1</code> and <code>SWIR2</code>.</p>
+<p>The reference points carry the following attributes:</p>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 50%">
+<col style="width: 50%">
+</colgroup>
+<thead><tr class="header">
+<th>Attribute</th>
+<th>Meaning</th>
+</tr></thead>
+<tbody>
+<tr class="odd">
+<td><code>sample_id</code></td>
+<td>Unique point number</td>
+</tr>
+<tr class="even">
+<td><code>imperviousness</code></td>
+<td>IMD 2021 value of the 10 m cell at this location, 0–100%</td>
+</tr>
+<tr class="odd">
+<td><code>interval</code></td>
+<td>Response interval (Table 1), used only for sampling and reporting</td>
+</tr>
+<tr class="even">
+<td><code>split</code></td>
+<td>
+<code>training</code> or <code>validation</code>
+</td>
+</tr>
+<tr class="odd">
+<td><code>block_id</code></td>
+<td>1 km block the point belongs to</td>
+</tr>
+<tr class="even">
+<td><code>keep</code></td>
+<td>1 = use, 0 = rejected during the visual review</td>
+</tr>
+</tbody>
+</table>
+<p>In a regression, the response stays numerical. The <strong>response intervals</strong> in Table 1 were used only to draw a more even training sample and are used to report errors separately; the model never sees them.</p>
+<p><strong>Table 1:</strong> Response intervals and number of reference points. The example surfaces are expectations to check in QGIS, not definitions.</p>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 17%">
+<col style="width: 17%">
+<col style="width: 17%">
+<col style="width: 23%">
+<col style="width: 23%">
+</colgroup>
+<thead><tr class="header">
+<th>Interval (%)</th>
+<th>Meaning</th>
+<th>Example surfaces in this area</th>
+<th style="text-align: right;">Training</th>
+<th style="text-align: right;">Validation</th>
+</tr></thead>
+<tbody>
+<tr class="odd">
+<td><code>0</code></td>
+<td>No sealing in the reference</td>
+<td>Forest, lakes, meadows</td>
+<td style="text-align: right;">–</td>
+<td style="text-align: right;">–</td>
+</tr>
+<tr class="even">
+<td><code>(0,20]</code></td>
+<td>Low sealing</td>
+<td>Parks with paths, large gardens, sports fields</td>
+<td style="text-align: right;">–</td>
+<td style="text-align: right;">–</td>
+</tr>
+<tr class="odd">
+<td><code>(20,40]</code></td>
+<td>Moderate sealing</td>
+<td>Detached houses with gardens, edges of green areas</td>
+<td style="text-align: right;">–</td>
+<td style="text-align: right;">–</td>
+</tr>
+<tr class="even">
+<td><code>(40,60]</code></td>
+<td>Intermediate sealing</td>
+<td>Mixed residential blocks, mixed pixels at boundaries</td>
+<td style="text-align: right;">–</td>
+<td style="text-align: right;">–</td>
+</tr>
+<tr class="odd">
+<td><code>(60,80]</code></td>
+<td>High sealing</td>
+<td>Dense residential blocks, car parks with trees</td>
+<td style="text-align: right;">–</td>
+<td style="text-align: right;">–</td>
+</tr>
+<tr class="even">
+<td><code>(80,100]</code></td>
+<td>Almost fully sealed</td>
+<td>Roofs, main roads, squares, rail and industrial areas</td>
+<td style="text-align: right;">–</td>
+<td style="text-align: right;">–</td>
+</tr>
+<tr class="odd">
+<td><strong>Total</strong></td>
+<td></td>
+<td></td>
+<td style="text-align: right;">–</td>
+<td style="text-align: right;">–</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Hint:</strong> Interval boundaries are explicit: 20 belongs to <code>(0,20]</code>, while 20.1 belongs to <code>(20,40]</code>. A 10 m cell on a building edge can legitimately have an intermediate value.</p>
+<div class="callout callout-style-default callout-note callout-titled">
+<div class="callout-header d-flex align-content-center">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+Note
+</div>
+</div>
+<div class="callout-body-container callout-body">
+<p><strong>How were the reference points prepared?</strong></p>
+<p>Points were placed at randomly selected STM cell centres with complete EVI metrics. Each point received the IMD 2021 value of the 10 m cell containing it; the IMD raster was not resampled. Because the two grids can have different origins, this is a <strong>cell-centre matching approximation</strong>.</p>
+<p>Training and validation points are <strong>spatially separated</strong>. The study area was divided into <strong>1 km blocks</strong>; about one quarter of the blocks were assigned to validation. Points within <strong>100 m of a block edge</strong> were removed, so training and validation points are at least about 200 m apart. Within the training blocks, at most <strong>200 points per interval</strong> were drawn, so that unsealed and fully sealed pixels do not dominate. Validation points are a random, <strong>unbalanced</strong> subset of the validation blocks. These are transparent teaching settings, not a tested independence distance.</p>
+<p>IMD is itself a satellite-derived estimate, partly based on Sentinel-2, not a field measurement. Our evaluation therefore measures <strong>agreement with this product</strong>. The predictors describe <strong>2020</strong>, the reference <strong>2021</strong>; we assume broadly stable sealing over this interval. The output is an <strong>estimate from 2020 predictors calibrated against 2021 IMD</strong>.</p>
+</div>
+</div>
+<div class="callout callout-style-default callout-important callout-titled">
+<div class="callout-header d-flex align-content-center">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+Important
+</div>
+</div>
+<div class="callout-body-container callout-body">
+<p><strong>Set up the project before running the code</strong></p>
+<p>Download the data from the FU box. All required files are in <code>data</code> and <code>data/reference</code> The code uses relative paths, so the working directory must be the project folder. Only two packages are needed: <code>terra</code> and <code>randomForest</code>.</p>
+</div>
+</div>
+</section><section id="review-reference-data-in-qgis" class="level2"><h2 class="anchored" data-anchor-id="review-reference-data-in-qgis">Review reference data in QGIS</h2>
+<p>Before modelling, look at the response you want to predict. A model can only be as meaningful as its reference.</p>
+<ol type="1">
+<li>Open QGIS and add the STM, the June BAP via <strong>Layer ▸ Add Layer ▸ Add Raster Layer</strong> and <code>IMD2021_reference_points.gpkg</code> via <strong>Layer ▸ Add Layer ▸ Add Vector Layer</strong>.</li>
+<li>Style the points under <strong>Properties ▸ Symbology</strong> as <strong>Graduated</strong> on <code>imperviousness</code>, with a sequential colour ramp and fixed class breaks <strong>0, 20, 40, 60, 80, 100</strong>. Use <strong>Categorized</strong> on <code>split</code> to see the training and validation blocks.</li>
+<li>Display the BAP as a true-colour composite (<strong>Multiband color</strong>: Red = band 3, Green = band 2, Blue = band 1). If available, add a dated orthophoto as additional context.</li>
+<li>Use the <strong>Identify Features</strong> tool (<strong>View ▸ Identify Features</strong>) to check points in each interval: a roof, a main road, an inner courtyard, a park, a forest and a lake.</li>
+</ol>
+<p>Record <strong>two plausible points and one questionable point</strong> (<code>sample_id</code>, <code>imperviousness</code>, what you see in the image and your judgement). Do not edit the file: <code>keep</code> has already been set, and changing it would make results incomparable between groups. Visual interpretation can assess plausibility, but it cannot certify an exact percentage. Note whether the questionable case could be explained by mixed pixels, shadows or a change between 2020 and 2021.</p>
+</section><section id="function-reference" class="level2"><h2 class="anchored" data-anchor-id="function-reference">Function reference</h2>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 50%">
+<col style="width: 50%">
+</colgroup>
+<thead><tr class="header">
+<th>Function</th>
+<th>Purpose</th>
+</tr></thead>
+<tbody>
+<tr class="odd">
+<td>
+<code>rast()</code>, <code>vect()</code>, <code><a href="https://rdrr.io/r/base/c.html">c()</a></code>
+</td>
+<td>Read rasters and vector data, stack layers</td>
+</tr>
+<tr class="even">
+<td><code>ifel()</code></td>
+<td>Convert invalid values to missing data</td>
+</tr>
+<tr class="odd">
+<td><code>project()</code></td>
+<td>Transform the points into the raster CRS</td>
+</tr>
+<tr class="even">
+<td><code>extract()</code></td>
+<td>Retrieve predictor values at the reference points</td>
+</tr>
+<tr class="odd">
+<td><code>crds()</code></td>
+<td>Get point coordinates</td>
+</tr>
+<tr class="even">
+<td><code>compareGeom()</code></td>
+<td>Check that two rasters share the same grid</td>
+</tr>
+<tr class="odd">
+<td><code>randomForest()</code></td>
+<td>Fit a regression when the response is numerical</td>
+</tr>
+<tr class="even">
+<td>
+<code><a href="https://rdrr.io/r/stats/predict.html">predict()</a></code>, <code>terra::predict()</code>
+</td>
+<td>Predict a table or an entire raster</td>
+</tr>
+<tr class="odd">
+<td>
+<code><a href="https://rdrr.io/r/base/mean.html">mean()</a></code>, <code><a href="https://rdrr.io/r/base/MathFun.html">sqrt()</a></code>, <code><a href="https://rdrr.io/r/base/MathFun.html">abs()</a></code>
+</td>
+<td>Calculate error statistics</td>
+</tr>
+<tr class="even">
+<td>
+<code><a href="https://rdrr.io/r/graphics/boxplot.html">boxplot()</a></code>, <code><a href="https://rdrr.io/r/graphics/plot.default.html">plot()</a></code>
+</td>
+<td>Inspect relationships and residuals</td>
+</tr>
+<tr class="odd">
+<td>
+<code>writeRaster()</code>, <code>writeVector()</code>
+</td>
+<td>Export maps and points for QGIS</td>
+</tr>
+</tbody>
+</table></section><section id="step-1-read-the-stms" class="level2"><h2 class="anchored" data-anchor-id="step-1-read-the-stms">Step 1: Read the STMs</h2>
+<p>We keep the code close to the classification workflow. The predictor object is again called <code>predictors</code>; this time it contains the nine EVI metrics.</p>
+<div class="cell">
+<details class="code-fold"><summary>Show code</summary><div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="downlit sourceCode r code-with-copy"><code class="sourceCode R"><span><span class="co"># install.packages(c("terra", "randomForest"))  # Run once if needed.</span></span>
+<span><span class="kw"><a href="https://rdrr.io/r/base/library.html">library</a></span><span class="op">(</span><span class="va"><a href="https://rspatial.org/">terra</a></span><span class="op">)</span></span>
+<span><span class="kw"><a href="https://rdrr.io/r/base/library.html">library</a></span><span class="op">(</span><span class="va"><a href="https://www.stat.berkeley.edu/~breiman/RandomForests/">randomForest</a></span><span class="op">)</span></span>
+<span></span>
+<span><span class="co"># Input files.</span></span>
+<span><span class="va">stm_file</span> <span class="op">&lt;-</span> <span class="st">"data/STM_EVI_20200101_20201231.tif"</span></span>
+<span><span class="va">reference_file</span> <span class="op">&lt;-</span> <span class="st">"data/reference/IMD2021_reference_points.gpkg"</span></span>
+<span></span>
+<span><span class="co"># All outputs of the main workflow go into one folder.</span></span>
+<span><span class="va">out_dir</span> <span class="op">&lt;-</span> <span class="st">"output/Regression_STM"</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/base/files2.html">dir.create</a></span><span class="op">(</span><span class="va">out_dir</span>, recursive <span class="op">=</span> <span class="cn">TRUE</span>, showWarnings <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span></span>
+<span></span>
+<span><span class="kw">if</span> <span class="op">(</span><span class="op">!</span><span class="fu"><a href="https://rdrr.io/r/base/files.html">file.exists</a></span><span class="op">(</span><span class="va">stm_file</span><span class="op">)</span><span class="op">)</span> <span class="kw"><a href="https://rdrr.io/r/base/stop.html">stop</a></span><span class="op">(</span><span class="st">"The STM file is missing: check stm_file."</span><span class="op">)</span></span>
+<span><span class="va">stm</span> <span class="op">&lt;-</span> <span class="fu">rast</span><span class="op">(</span><span class="va">stm_file</span><span class="op">)</span></span>
+<span></span>
+<span><span class="co"># The nine metrics we expect, in a fixed order.</span></span>
+<span><span class="va">metric_names</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/paste.html">paste0</a></span><span class="op">(</span><span class="st">"EVI_"</span>, <span class="fu"><a href="https://rdrr.io/r/base/c.html">c</a></span><span class="op">(</span><span class="st">"maximum"</span>, <span class="st">"median"</span>, <span class="st">"minimum"</span>, <span class="st">"range"</span>,</span>
+<span>                                <span class="st">"mean"</span>, <span class="st">"sd"</span>, <span class="st">"p10"</span>, <span class="st">"p90"</span>, <span class="st">"p90_p10"</span><span class="op">)</span><span class="op">)</span></span>
+<span><span class="kw">if</span> <span class="op">(</span><span class="fu">nlyr</span><span class="op">(</span><span class="va">stm</span><span class="op">)</span> <span class="op">!=</span> <span class="fl">9</span> <span class="op">||</span> <span class="op">!</span><span class="fu"><a href="https://rdrr.io/r/base/all.html">all</a></span><span class="op">(</span><span class="va">metric_names</span> <span class="op"><a href="https://rdrr.io/r/base/match.html">%in%</a></span> <span class="fu"><a href="https://rdrr.io/r/base/names.html">names</a></span><span class="op">(</span><span class="va">stm</span><span class="op">)</span><span class="op">)</span><span class="op">)</span> <span class="op">{</span></span>
+<span>  <span class="kw"><a href="https://rdrr.io/r/base/stop.html">stop</a></span><span class="op">(</span><span class="st">"Expected the nine named EVI metrics; check names(stm) and the input file."</span><span class="op">)</span></span>
+<span><span class="op">}</span></span>
+<span></span>
+<span><span class="co"># Select the metrics and set non-finite values (e.g. Inf, NaN) to NA.</span></span>
+<span><span class="va">predictors</span> <span class="op">&lt;-</span> <span class="va">stm</span><span class="op">[[</span><span class="va">metric_names</span><span class="op">]</span><span class="op">]</span></span>
+<span><span class="va">predictors</span> <span class="op">&lt;-</span> <span class="fu">ifel</span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/is.finite.html">is.finite</a></span><span class="op">(</span><span class="va">predictors</span><span class="op">)</span>, <span class="va">predictors</span>, <span class="cn">NA</span><span class="op">)</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/base/names.html">names</a></span><span class="op">(</span><span class="va">predictors</span><span class="op">)</span> <span class="op">&lt;-</span> <span class="va">metric_names</span></span>
+<span><span class="va">predictor_names</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/names.html">names</a></span><span class="op">(</span><span class="va">predictors</span><span class="op">)</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/base/print.html">print</a></span><span class="op">(</span><span class="va">predictors</span><span class="op">)</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/graphics/plot.default.html">plot</a></span><span class="op">(</span><span class="va">predictors</span><span class="op">[[</span><span class="fu"><a href="https://rdrr.io/r/base/c.html">c</a></span><span class="op">(</span><span class="st">"EVI_median"</span>, <span class="st">"EVI_p90"</span>, <span class="st">"EVI_p90_p10"</span><span class="op">)</span><span class="op">]</span><span class="op">]</span>, range<span class="op">=</span><span class="fu"><a href="https://rdrr.io/r/base/c.html">c</a></span><span class="op">(</span><span class="fl">0</span>,<span class="fl">1</span><span class="op">)</span><span class="op">)</span></span>
+<span></span>
+<span><span class="co"># Interval labels (Table 1) and one colour ramp for all imperviousness maps.</span></span>
+<span><span class="va">interval_levels</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html">c</a></span><span class="op">(</span><span class="st">"0"</span>, <span class="st">"(0,20]"</span>, <span class="st">"(20,40]"</span>, <span class="st">"(40,60]"</span>, <span class="st">"(60,80]"</span>, <span class="st">"(80,100]"</span><span class="op">)</span></span>
+<span><span class="va">sealing_colours</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/grDevices/colorRamp.html">colorRampPalette</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/c.html">c</a></span><span class="op">(</span><span class="st">"#fff7ec"</span>, <span class="st">"#fdbb84"</span>, <span class="st">"#e34a33"</span>, <span class="st">"#7f0000"</span><span class="op">)</span><span class="op">)</span><span class="op">(</span><span class="fl">100</span><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</details>
+</div>
+</section><section id="step-2-read-the-reference-points" class="level2"><h2 class="anchored" data-anchor-id="step-2-read-the-reference-points">Step 2: Read the reference points</h2>
+<p>We load the points, transform them into the CRS of the STMs and keep only points with <code>keep == 1</code>. In fact we could examine all training data and set the attribute <code>keep</code> to 0 if the imperviousness value is questionable. But we skip this for the exercise. The <code>interval</code> attribute is converted into an ordered factor so that tables and plots follow Table 1.</p>
+<div class="cell">
+<details class="code-fold"><summary>Show code</summary><div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb2"><pre class="downlit sourceCode r code-with-copy"><code class="sourceCode R"><span><span class="co"># Check whether the reference file exists and stop the script if it is missing.</span></span>
+<span><span class="kw">if</span> <span class="op">(</span><span class="op">!</span><span class="fu"><a href="https://rdrr.io/r/base/files.html">file.exists</a></span><span class="op">(</span><span class="va">reference_file</span><span class="op">)</span><span class="op">)</span> <span class="kw"><a href="https://rdrr.io/r/base/stop.html">stop</a></span><span class="op">(</span><span class="st">"The reference points are missing: check reference_file."</span><span class="op">)</span></span>
+<span></span>
+<span><span class="co"># Read the reference points and their associated attributes as a SpatVector.</span></span>
+<span><span class="va">ref_points</span> <span class="op">&lt;-</span> <span class="fu">vect</span><span class="op">(</span><span class="va">reference_file</span><span class="op">)</span></span>
+<span></span>
+<span><span class="co"># Define the attributes required for model training and validation:</span></span>
+<span><span class="co"># sample_id:       unique identifier of each reference point</span></span>
+<span><span class="co"># imperviousness:  reference imperviousness in percent (response variable)</span></span>
+<span><span class="co"># interval:        imperviousness interval used for stratified sampling</span></span>
+<span><span class="co"># split:           assignment to the training or validation dataset</span></span>
+<span><span class="co"># block_id:        identifier of the spatial sampling block</span></span>
+<span><span class="co"># keep:            indicator of whether a reference point has been accepted</span></span>
+<span><span class="va">required</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html">c</a></span><span class="op">(</span><span class="st">"sample_id"</span>, <span class="st">"imperviousness"</span>, <span class="st">"interval"</span>, <span class="st">"split"</span>, <span class="st">"block_id"</span>, <span class="st">"keep"</span><span class="op">)</span></span>
+<span></span>
+<span><span class="co"># Identify missing attributes and stop the script if any are missing.</span></span>
+<span><span class="va">missing_fields</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/sets.html">setdiff</a></span><span class="op">(</span><span class="va">required</span>, <span class="fu"><a href="https://rdrr.io/r/base/names.html">names</a></span><span class="op">(</span><span class="va">ref_points</span><span class="op">)</span><span class="op">)</span></span>
+<span><span class="kw">if</span> <span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/length.html">length</a></span><span class="op">(</span><span class="va">missing_fields</span><span class="op">)</span> <span class="op">&gt;</span> <span class="fl">0</span><span class="op">)</span> <span class="op">{</span></span>
+<span>  <span class="kw"><a href="https://rdrr.io/r/base/stop.html">stop</a></span><span class="op">(</span><span class="st">"Missing attributes in the reference file: "</span>, <span class="fu"><a href="https://rdrr.io/r/base/paste.html">paste</a></span><span class="op">(</span><span class="va">missing_fields</span>, collapse <span class="op">=</span> <span class="st">", "</span><span class="op">)</span><span class="op">)</span></span>
+<span><span class="op">}</span></span>
+<span></span>
+<span><span class="co"># Transform the reference points to the coordinate reference system (CRS)</span></span>
+<span><span class="co"># of the predictor raster to ensure spatial alignment.</span></span>
+<span><span class="va">ref_points</span> <span class="op">&lt;-</span> <span class="fu">project</span><span class="op">(</span><span class="va">ref_points</span>, <span class="fu">crs</span><span class="op">(</span><span class="va">predictors</span><span class="op">)</span><span class="op">)</span></span>
+<span></span>
+<span><span class="co"># Retain only reference points that have been accepted during quality control.</span></span>
+<span><span class="va">ref_points</span> <span class="op">&lt;-</span> <span class="va">ref_points</span><span class="op">[</span><span class="va">ref_points</span><span class="op">$</span><span class="va">keep</span> <span class="op">==</span> <span class="fl">1</span>, <span class="op">]</span></span>
+<span></span>
+<span><span class="co"># Convert the imperviousness intervals to a factor.</span></span>
+<span><span class="co"># Use predefined levels to ensure a consistent order in tables and plots.</span></span>
+<span><span class="va">ref_points</span><span class="op">$</span><span class="va">interval</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/factor.html">factor</a></span><span class="op">(</span><span class="va">ref_points</span><span class="op">$</span><span class="va">interval</span>, levels <span class="op">=</span> <span class="va">interval_levels</span><span class="op">)</span></span>
+<span></span>
+<span><span class="co"># Check whether the response variable is numeric and whether all values</span></span>
+<span><span class="co"># are within the physically meaningful range of 0 to 100 percent.</span></span>
+<span><span class="co"># Unlike in classification, the response variable remains numeric.</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/base/stopifnot.html">stopifnot</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/numeric.html">is.numeric</a></span><span class="op">(</span><span class="va">ref_points</span><span class="op">$</span><span class="va">imperviousness</span><span class="op">)</span>,</span>
+<span>          <span class="fu"><a href="https://rdrr.io/r/base/all.html">all</a></span><span class="op">(</span><span class="va">ref_points</span><span class="op">$</span><span class="va">imperviousness</span> <span class="op">&gt;=</span> <span class="fl">0</span> <span class="op">&amp;</span> <span class="va">ref_points</span><span class="op">$</span><span class="va">imperviousness</span> <span class="op">&lt;=</span> <span class="fl">100</span><span class="op">)</span><span class="op">)</span></span>
+<span></span>
+<span><span class="co"># Summarise the number of reference points per imperviousness interval</span></span>
+<span><span class="co"># separately for the training and validation datasets.</span></span>
+<span><span class="co"># Compare the resulting sample distribution with Table 1.</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/base/print.html">print</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/table.html">table</a></span><span class="op">(</span><span class="va">ref_points</span><span class="op">$</span><span class="va">interval</span>, <span class="va">ref_points</span><span class="op">$</span><span class="va">split</span><span class="op">)</span><span class="op">)</span></span>
+<span></span>
+<span><span class="co"># Display the median EVI as a grayscale background to assess</span></span>
+<span><span class="co"># the spatial distribution of the reference points.</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/graphics/plot.default.html">plot</a></span><span class="op">(</span><span class="va">predictors</span><span class="op">[[</span><span class="st">"EVI_median"</span><span class="op">]</span><span class="op">]</span>, col <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/grDevices/gray.colors.html">grey.colors</a></span><span class="op">(</span><span class="fl">50</span><span class="op">)</span>,</span>
+<span>     main <span class="op">=</span> <span class="st">"Reference points: IMD 2021 imperviousness (%)"</span><span class="op">)</span></span>
+<span></span>
+<span><span class="co"># Assign a colour to each point according to its reference imperviousness.</span></span>
+<span><span class="co"># Round values up to the next integer and ensure a minimum colour index of 1.</span></span>
+<span><span class="va">point_colours</span> <span class="op">&lt;-</span> <span class="va">sealing_colours</span><span class="op">[</span><span class="fu"><a href="https://rdrr.io/r/base/Extremes.html">pmax</a></span><span class="op">(</span><span class="fl">1</span>, <span class="fu"><a href="https://rdrr.io/r/base/Round.html">ceiling</a></span><span class="op">(</span><span class="va">ref_points</span><span class="op">$</span><span class="va">imperviousness</span><span class="op">)</span><span class="op">)</span><span class="op">]</span></span>
+<span></span>
+<span><span class="co"># Overlay the reference points using different symbols:</span></span>
+<span><span class="co"># circles (pch = 16) for training points and</span></span>
+<span><span class="co"># triangles (pch = 17) for validation points.</span></span>
+<span><span class="co"># Point colours represent the reference imperviousness values.</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/graphics/points.html">points</a></span><span class="op">(</span><span class="va">ref_points</span>, pch <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/ifelse.html">ifelse</a></span><span class="op">(</span><span class="va">ref_points</span><span class="op">$</span><span class="va">split</span> <span class="op">==</span> <span class="st">"training"</span>, <span class="fl">16</span>, <span class="fl">17</span><span class="op">)</span>,</span>
+<span>       cex <span class="op">=</span> <span class="fl">0.5</span>, col <span class="op">=</span> <span class="va">point_colours</span><span class="op">)</span></span>
+<span></span>
+<span><span class="co"># Add a legend explaining the symbols of the two datasets.</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/graphics/legend.html">legend</a></span><span class="op">(</span><span class="st">"topright"</span>, legend <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html">c</a></span><span class="op">(</span><span class="st">"Training"</span>, <span class="st">"Validation"</span><span class="op">)</span>, pch <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html">c</a></span><span class="op">(</span><span class="fl">16</span>, <span class="fl">17</span><span class="op">)</span>,</span>
+<span>       bg <span class="op">=</span> <span class="st">"white"</span>, cex <span class="op">=</span> <span class="fl">0.8</span><span class="op">)</span></span>
+<span></span>
+<span><span class="co"># Visualise the distribution of the response variable in the training dataset</span></span>
+<span><span class="co"># using histogram intervals of 10 percentage points.</span></span>
+<span><span class="co"># This helps to assess whether the full range of imperviousness values</span></span>
+<span><span class="co"># is sufficiently represented in the training data.</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/graphics/hist.html">hist</a></span><span class="op">(</span><span class="va">ref_points</span><span class="op">$</span><span class="va">imperviousness</span><span class="op">[</span><span class="va">ref_points</span><span class="op">$</span><span class="va">split</span> <span class="op">==</span> <span class="st">"training"</span><span class="op">]</span>,</span>
+<span>     breaks <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/seq.html">seq</a></span><span class="op">(</span><span class="fl">0</span>, <span class="fl">100</span>, <span class="fl">10</span><span class="op">)</span>, xlab <span class="op">=</span> <span class="st">"Reference imperviousness (%)"</span>,</span>
+<span>     main <span class="op">=</span> <span class="st">"Training points: reference distribution"</span><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</details>
+</div>
+<p><strong>Discuss:</strong> 1. Are all intervals sufficiently represented in both subsets? Which intervals are thin? 2. Are the validation blocks well distributed, or do they cover only one type of environment? 3. Why is the training sample balanced across intervals, while the validation sample is not?</p>
+</section><section id="step-3-extract-predictor-values" class="level2"><h2 class="anchored" data-anchor-id="step-3-extract-predictor-values">Step 3: Extract predictor values</h2>
+<p>Each reference point lies at the centre of an STM cell. We read the nine metrics at each point and combine them with the attributes into one sample table. Each row contains one location, nine predictors and one numerical reference value.</p>
+<div class="cell">
+<details class="code-fold"><summary>Show code</summary><div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb3"><pre class="downlit sourceCode r code-with-copy"><code class="sourceCode R"><span><span class="co"># Extract the values of all nine EVI spectral-temporal metrics</span></span>
+<span><span class="co"># at the locations of the reference points.</span></span>
+<span><span class="co"># Each reference point is assigned the predictor values of its corresponding pixel.</span></span>
+<span><span class="co"># ID = FALSE omits the additional point ID column.</span></span>
+<span><span class="va">predictor_values</span> <span class="op">&lt;-</span> <span class="fu">extract</span><span class="op">(</span><span class="va">predictors</span>, <span class="va">ref_points</span>, ID <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span></span>
+<span></span>
+<span><span class="co"># Combine the reference attributes, spatial coordinates and extracted</span></span>
+<span><span class="co"># predictor values into a single data frame.</span></span>
+<span><span class="co"># Each row represents one reference point, including its response variable</span></span>
+<span><span class="co"># (imperviousness) and the nine predictor variables (EVI metrics).</span></span>
+<span><span class="va">samples</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/cbind.html">cbind</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/as.data.frame.html">as.data.frame</a></span><span class="op">(</span><span class="va">ref_points</span><span class="op">)</span>, <span class="fu">crds</span><span class="op">(</span><span class="va">ref_points</span><span class="op">)</span>, <span class="va">predictor_values</span><span class="op">)</span></span>
+<span></span>
+<span><span class="co"># Identify reference points with complete predictor values.</span></span>
+<span><span class="co"># Points with missing values (NA) in at least one predictor</span></span>
+<span><span class="co"># are excluded from model training and validation.</span></span>
+<span><span class="va">complete</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/stats/complete.cases.html">complete.cases</a></span><span class="op">(</span><span class="va">samples</span><span class="op">[</span>, <span class="va">predictor_names</span><span class="op">]</span><span class="op">)</span></span>
+<span></span>
+<span><span class="co"># Report the total number of reference points and the number of points</span></span>
+<span><span class="co"># with complete predictor information before removing incomplete samples.</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/base/cat.html">cat</a></span><span class="op">(</span><span class="st">"Reference points:"</span>, <span class="fu"><a href="https://rdrr.io/r/base/nrow.html">nrow</a></span><span class="op">(</span><span class="va">samples</span><span class="op">)</span>, <span class="st">"| with complete predictors:"</span>, <span class="fu"><a href="https://rdrr.io/r/base/sum.html">sum</a></span><span class="op">(</span><span class="va">complete</span><span class="op">)</span>, <span class="st">"\n"</span><span class="op">)</span></span>
+<span></span>
+<span><span class="co"># Retain only reference points with complete predictor values.</span></span>
+<span><span class="va">samples</span> <span class="op">&lt;-</span> <span class="va">samples</span><span class="op">[</span><span class="va">complete</span>, <span class="op">]</span></span>
+<span></span>
+<span><span class="co"># Separate the reference points into training and validation datasets</span></span>
+<span><span class="co"># using the predefined assignment stored in the split attribute.</span></span>
+<span><span class="co"># Training data are used to fit the Random Forest regression model.</span></span>
+<span><span class="co"># Validation data are used to independently assess model performance.</span></span>
+<span><span class="va">training</span> <span class="op">&lt;-</span> <span class="va">samples</span><span class="op">[</span><span class="va">samples</span><span class="op">$</span><span class="va">split</span> <span class="op">==</span> <span class="st">"training"</span>, <span class="op">]</span></span>
+<span><span class="va">validation</span> <span class="op">&lt;-</span> <span class="va">samples</span><span class="op">[</span><span class="va">samples</span><span class="op">$</span><span class="va">split</span> <span class="op">==</span> <span class="st">"validation"</span>, <span class="op">]</span></span>
+<span></span>
+<span><span class="co"># Check that no spatial sampling block occurs in both datasets.</span></span>
+<span><span class="co"># The block-based separation reduces the risk of spatial autocorrelation</span></span>
+<span><span class="co"># leading to overly optimistic estimates of model performance.</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/base/stopifnot.html">stopifnot</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/length.html">length</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/sets.html">intersect</a></span><span class="op">(</span><span class="va">training</span><span class="op">$</span><span class="va">block_id</span>, <span class="va">validation</span><span class="op">$</span><span class="va">block_id</span><span class="op">)</span><span class="op">)</span> <span class="op">==</span> <span class="fl">0</span><span class="op">)</span></span>
+<span></span>
+<span><span class="co"># Check whether sufficient reference points remain in both datasets</span></span>
+<span><span class="co"># after removing samples with missing predictor values.</span></span>
+<span><span class="kw">if</span> <span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/nrow.html">nrow</a></span><span class="op">(</span><span class="va">training</span><span class="op">)</span> <span class="op">&lt;</span> <span class="fl">100</span> <span class="op">||</span> <span class="fu"><a href="https://rdrr.io/r/base/nrow.html">nrow</a></span><span class="op">(</span><span class="va">validation</span><span class="op">)</span> <span class="op">&lt;</span> <span class="fl">100</span><span class="op">)</span> <span class="op">{</span></span>
+<span>  <span class="kw"><a href="https://rdrr.io/r/base/stop.html">stop</a></span><span class="op">(</span><span class="st">"Too few training/validation points; check the reference file and the STM."</span><span class="op">)</span></span>
+<span><span class="op">}</span></span>
+<span></span>
+<span><span class="co"># Summarise the remaining number of reference points per imperviousness</span></span>
+<span><span class="co"># interval and dataset to identify potential changes in sample distribution.</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/base/print.html">print</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/table.html">table</a></span><span class="op">(</span><span class="va">samples</span><span class="op">$</span><span class="va">interval</span>, <span class="va">samples</span><span class="op">$</span><span class="va">split</span><span class="op">)</span><span class="op">)</span></span>
+<span></span>
+<span><span class="co"># Inspect the first six rows of the training dataset using selected variables:</span></span>
+<span><span class="co"># the sample identifier, the response variable, the sampling interval</span></span>
+<span><span class="co"># and two of the nine predictor variables.</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/utils/head.html">head</a></span><span class="op">(</span><span class="va">training</span><span class="op">[</span>, <span class="fu"><a href="https://rdrr.io/r/base/c.html">c</a></span><span class="op">(</span><span class="st">"sample_id"</span>, <span class="st">"imperviousness"</span>, <span class="st">"interval"</span>, <span class="st">"EVI_median"</span>, <span class="st">"EVI_p90"</span><span class="op">)</span><span class="op">]</span><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</details>
+</div>
+<p><strong>Discuss:</strong> 1. The table combines predictors from 2020 and a response from 2021. Which kinds of locations could be affected by this mismatch?</p>
+<section id="inspect-the-eviimperviousness-relationship" class="level3"><h3 class="anchored" data-anchor-id="inspect-the-eviimperviousness-relationship">Inspect the EVI–imperviousness relationship</h3>
+<p>In the classification exercise, mean spectral profiles showed how well classes might separate. In a regression, we look at how the predictors change along the response. The boxplots show selected metrics per interval for the training points.</p>
+<div class="cell">
+<details class="code-fold"><summary>Show code</summary><div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb4"><pre class="downlit sourceCode r code-with-copy"><code class="sourceCode R"><span><span class="co"># Select four EVI metrics to explore their relationship with imperviousness</span></span>
+<span><span class="co"># before training the Random Forest regression model.</span></span>
+<span><span class="va">inspect_metrics</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html">c</a></span><span class="op">(</span><span class="st">"EVI_median"</span>, <span class="st">"EVI_p90"</span>, <span class="st">"EVI_minimum"</span>, <span class="st">"EVI_p90_p10"</span><span class="op">)</span></span>
+<span></span>
+<span><span class="co"># Arrange four plots in a 2 x 2 layout and adjust the plot margins.</span></span>
+<span><span class="co"># Store the original graphical settings to restore them afterwards.</span></span>
+<span><span class="va">old_par</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/graphics/par.html">par</a></span><span class="op">(</span>mfrow <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html">c</a></span><span class="op">(</span><span class="fl">2</span>, <span class="fl">2</span><span class="op">)</span>, mar <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html">c</a></span><span class="op">(</span><span class="fl">4.5</span>, <span class="fl">4.5</span>, <span class="fl">2.5</span>, <span class="fl">1</span><span class="op">)</span><span class="op">)</span></span>
+<span></span>
+<span><span class="co"># Create a boxplot for each selected EVI metric.</span></span>
+<span><span class="co"># Group the training points by their reference imperviousness interval.</span></span>
+<span><span class="co"># This allows us to compare the distribution of each predictor</span></span>
+<span><span class="co"># along the imperviousness gradient.</span></span>
+<span><span class="kw">for</span> <span class="op">(</span><span class="va">m</span> <span class="kw">in</span> <span class="va">inspect_metrics</span><span class="op">)</span> <span class="op">{</span></span>
+<span>  <span class="fu"><a href="https://rdrr.io/r/graphics/boxplot.html">boxplot</a></span><span class="op">(</span><span class="va">training</span><span class="op">[[</span><span class="va">m</span><span class="op">]</span><span class="op">]</span> <span class="op">~</span> <span class="fu"><a href="https://rdrr.io/r/base/droplevels.html">droplevels</a></span><span class="op">(</span><span class="va">training</span><span class="op">$</span><span class="va">interval</span><span class="op">)</span>,</span>
+<span>          xlab <span class="op">=</span> <span class="st">"Reference imperviousness (%)"</span>, ylab <span class="op">=</span> <span class="va">m</span>, main <span class="op">=</span> <span class="va">m</span>,</span>
+<span>          col <span class="op">=</span> <span class="st">"#9ECAE1"</span>, outline <span class="op">=</span> <span class="cn">FALSE</span>, las <span class="op">=</span> <span class="fl">2</span>, cex.axis <span class="op">=</span> <span class="fl">0.8</span><span class="op">)</span></span>
+<span><span class="op">}</span></span>
+<span></span>
+<span><span class="co"># Restore the original graphical settings.</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/graphics/par.html">par</a></span><span class="op">(</span><span class="va">old_par</span><span class="op">)</span></span>
+<span></span>
+<span><span class="co"># Create a scatterplot to explore the relationship between</span></span>
+<span><span class="co"># one predictor (median EVI) and the continuous response variable</span></span>
+<span><span class="co"># (reference imperviousness).</span></span>
+<span><span class="co"># Each point represents one training sample.</span></span>
+<span><span class="co"># Semi-transparent symbols reduce overplotting and help identify</span></span>
+<span><span class="co"># areas with a high density of observations.</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/graphics/plot.default.html">plot</a></span><span class="op">(</span><span class="va">training</span><span class="op">$</span><span class="va">EVI_median</span>, <span class="va">training</span><span class="op">$</span><span class="va">imperviousness</span>, pch <span class="op">=</span> <span class="fl">16</span>, cex <span class="op">=</span> <span class="fl">0.5</span>,</span>
+<span>     col <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/grDevices/adjustcolor.html">adjustcolor</a></span><span class="op">(</span><span class="st">"#1565C0"</span>, alpha.f <span class="op">=</span> <span class="fl">0.3</span><span class="op">)</span>,</span>
+<span>     xlab <span class="op">=</span> <span class="st">"EVI median 2020"</span>, ylab <span class="op">=</span> <span class="st">"Reference imperviousness 2021 (%)"</span>,</span>
+<span>     main <span class="op">=</span> <span class="st">"One predictor against the response"</span><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</details>
+</div>
+<p><strong>Discuss:</strong> 1. Which metrics change most clearly from 0% to 100% sealing? Is the relationship roughly linear? 2. In which intervals do the boxes overlap strongly? Which intervals will therefore be hard to predict? 3. A lake and a car park both have a low EVI median. Can any of the metrics distinguish them, or will the model confuse them? 4. Why might bare soil, a construction site or a dry meadow resemble a sealed surface in these metrics? 5. Why might combining multiple EVI metrics improve the prediction?</p>
+</section></section><section id="step-4-train-the-random-forest-regression" class="level2"><h2 class="anchored" data-anchor-id="step-4-train-the-random-forest-regression">Step 4: Train the Random Forest regression</h2>
+<p>The main change from classification is the response: <strong><code>training$imperviousness</code> remains numerical</strong>. Do not convert it to a factor. Each regression tree predicts the mean response of the training samples in its terminal node; the forest averages the predictions of all trees. Splits reduce squared error instead of class impurity.</p>
+<p>We wrap the call in a small function, because the homework fits the same model with other predictors.</p>
+<div class="cell">
+<details class="code-fold"><summary>Show code</summary><div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb5"><pre class="downlit sourceCode r code-with-copy"><code class="sourceCode R"><span><span class="co"># Ensure that the response variable is numeric.</span></span>
+<span><span class="co"># A numeric response tells randomForest to perform regression</span></span>
+<span><span class="co"># rather than classification.</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/base/stopifnot.html">stopifnot</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/numeric.html">is.numeric</a></span><span class="op">(</span><span class="va">training</span><span class="op">$</span><span class="va">imperviousness</span><span class="op">)</span><span class="op">)</span></span>
+<span></span>
+<span><span class="co"># Define a reusable function for training a Random Forest regression model.</span></span>
+<span><span class="co"># data:          data frame containing the training samples</span></span>
+<span><span class="co"># predictor_set: names of the predictor variables to be used</span></span>
+<span><span class="co"># seed:          random seed to ensure reproducibility</span></span>
+<span><span class="va">fit_rf</span> <span class="op">&lt;-</span> <span class="kw">function</span><span class="op">(</span><span class="va">data</span>, <span class="va">predictor_set</span>, <span class="va">seed</span> <span class="op">=</span> <span class="fl">2023</span><span class="op">)</span> <span class="op">{</span></span>
+<span></span>
+<span>  <span class="fu"><a href="https://rdrr.io/r/base/Random.html">set.seed</a></span><span class="op">(</span><span class="va">seed</span><span class="op">)</span></span>
+<span></span>
+<span>  <span class="co"># x: predictor variables (selected EVI metrics).</span></span>
+<span>  <span class="co"># y: response variable (reference imperviousness in percent).</span></span>
+<span>  <span class="co"># drop = FALSE ensures that x remains a data frame,</span></span>
+<span>  <span class="co"># even if only one predictor is selected.</span></span>
+<span>  <span class="fu">randomForest</span><span class="op">(</span>x <span class="op">=</span> <span class="va">data</span><span class="op">[</span>, <span class="va">predictor_set</span>, drop <span class="op">=</span> <span class="cn">FALSE</span><span class="op">]</span>,</span>
+<span>               y <span class="op">=</span> <span class="va">data</span><span class="op">$</span><span class="va">imperviousness</span>,</span>
+<span></span>
+<span>               <span class="co"># Number of regression trees in the forest.</span></span>
+<span>               ntree <span class="op">=</span> <span class="fl">500</span>,</span>
+<span></span>
+<span>               <span class="co"># Number of randomly selected predictors considered</span></span>
+<span>               <span class="co"># at each split of a tree.</span></span>
+<span>               <span class="co"># For regression, the default is one third of all predictors.</span></span>
+<span>               <span class="co"># With nine EVI metrics, three predictors are considered.</span></span>
+<span>               mtry <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/Extremes.html">max</a></span><span class="op">(</span><span class="fl">1</span>, <span class="fu"><a href="https://rdrr.io/r/base/Round.html">floor</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/length.html">length</a></span><span class="op">(</span><span class="va">predictor_set</span><span class="op">)</span> <span class="op">/</span> <span class="fl">3</span><span class="op">)</span><span class="op">)</span>,</span>
+<span></span>
+<span>               <span class="co"># Minimum terminal node size parameter.</span></span>
+<span>               <span class="co"># Larger values generally result in less complex trees.</span></span>
+<span>               nodesize <span class="op">=</span> <span class="fl">5</span>,</span>
+<span></span>
+<span>               <span class="co"># Calculate permutation-based variable importance to assess</span></span>
+<span>               <span class="co"># the contribution of individual predictors to model performance.</span></span>
+<span>               importance <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span></span>
+<span><span class="op">}</span></span>
+<span></span>
+<span><span class="co"># Train the Random Forest regression model using all nine EVI metrics.</span></span>
+<span><span class="va">rf</span> <span class="op">&lt;-</span> <span class="fu">fit_rf</span><span class="op">(</span><span class="va">training</span>, <span class="va">predictor_names</span><span class="op">)</span></span>
+<span></span>
+<span><span class="co"># Display a summary of the trained model, including the number of trees,</span></span>
+<span><span class="co"># the number of predictors considered at each split, the final</span></span>
+<span><span class="co"># out-of-bag mean squared error and the percentage of variance explained.</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/base/print.html">print</a></span><span class="op">(</span><span class="va">rf</span><span class="op">)</span></span>
+<span></span>
+<span><span class="co"># Visualise the development of the out-of-bag (OOB) mean squared error</span></span>
+<span><span class="co"># as the number of trees increases.</span></span>
+<span><span class="co"># OOB predictions are based on trees for which the respective</span></span>
+<span><span class="co"># training sample was not included in the bootstrap sample.</span></span>
+<span><span class="co"># The plot helps assess whether the error stabilises and whether</span></span>
+<span><span class="co"># the selected number of trees is sufficient.</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/graphics/plot.default.html">plot</a></span><span class="op">(</span><span class="va">rf</span>, main <span class="op">=</span> <span class="st">"Out-of-bag mean squared error"</span><span class="op">)</span></span>
+<span></span>
+<span><span class="co"># Calculate the final out-of-bag root mean squared error (RMSE).</span></span>
+<span><span class="co"># rf$mse contains the OOB mean squared error for each number of trees.</span></span>
+<span><span class="co"># tail(..., 1) selects the error after all 500 trees have been grown.</span></span>
+<span><span class="co"># Taking the square root converts the MSE back to the original unit</span></span>
+<span><span class="co"># of the response variable (percentage points).</span></span>
+<span><span class="va">oob_rmse</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/MathFun.html">sqrt</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/utils/head.html">tail</a></span><span class="op">(</span><span class="va">rf</span><span class="op">$</span><span class="va">mse</span>, <span class="fl">1</span><span class="op">)</span><span class="op">)</span></span>
+<span></span>
+<span><span class="co"># Display the final OOB RMSE in percentage points.</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/base/print.html">print</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/data.frame.html">data.frame</a></span><span class="op">(</span>OOB_RMSE_percentage_points <span class="op">=</span> <span class="va">oob_rmse</span><span class="op">)</span><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</details>
+</div>
+<p><strong>Discuss:</strong> 1. How many predictors are considered at each split? Are these always the same predictors? 2. How does the out-of-bag error change with an increasing number of trees? 3. Would a smaller number of trees have been sufficient? 4. How would you interpret an OOB RMSE of 15 percentage points? 5. Why do we still need a separate spatial validation dataset if Random Forest already provides an OOB error estimate?</p>
+<p><code>print(rf)</code> reports the mean of squared residuals and the “% Var explained”, both from out-of-bag (OOB) predictions. The OOB statistic uses the samples left out of each tree’s bootstrap sample. It does <strong>not</strong> hold out whole spatial blocks, so neighbouring training points can still inform each other. Use the spatial validation in Step 5 for the main evaluation.</p>
+<div class="cell">
+<details class="code-fold"><summary>Show code</summary><div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb6"><pre class="downlit sourceCode r code-with-copy"><code class="sourceCode R"><span><span class="co"># Visualise the permutation importance of the nine EVI metrics.</span></span>
+<span><span class="co"># Permutation importance measures how much the out-of-bag prediction error</span></span>
+<span><span class="co"># increases when the values of an individual predictor are randomly shuffled.</span></span>
+<span><span class="co"># Shuffling breaks the relationship between the predictor and the response.</span></span>
+<span><span class="co"># A larger increase in prediction error indicates higher variable importance.</span></span>
+<span><span class="co"># type = 1 selects permutation importance rather than node impurity importance.</span></span>
+<span><span class="fu">varImpPlot</span><span class="op">(</span><span class="va">rf</span>, type <span class="op">=</span> <span class="fl">1</span>, main <span class="op">=</span> <span class="st">"Permutation importance: EVI metrics"</span><span class="op">)</span></span>
+<span></span>
+<span><span class="co"># Create a data frame containing the predictor names and their</span></span>
+<span><span class="co"># corresponding permutation importance scores.</span></span>
+<span><span class="co"># By default, randomForest reports scaled permutation importance scores.</span></span>
+<span><span class="va">importance_table</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/data.frame.html">data.frame</a></span><span class="op">(</span>predictor <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/colnames.html">rownames</a></span><span class="op">(</span><span class="fu">importance</span><span class="op">(</span><span class="va">rf</span>, type <span class="op">=</span> <span class="fl">1</span><span class="op">)</span><span class="op">)</span>,</span>
+<span>                               <span class="fu">importance</span><span class="op">(</span><span class="va">rf</span>, type <span class="op">=</span> <span class="fl">1</span><span class="op">)</span>, row.names <span class="op">=</span> <span class="cn">NULL</span><span class="op">)</span></span>
+<span></span>
+<span><span class="co"># Export the variable importance scores as a CSV file</span></span>
+<span><span class="co"># for further analysis, comparison and documentation.</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/utils/write.table.html">write.csv</a></span><span class="op">(</span><span class="va">importance_table</span>, <span class="fu"><a href="https://rdrr.io/r/base/file.path.html">file.path</a></span><span class="op">(</span><span class="va">out_dir</span>, <span class="st">"variable_importance.csv"</span><span class="op">)</span>,</span>
+<span>          row.names <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</details>
+</div>
+<p>The nine metrics are strongly correlated (e.g.&nbsp;mean and median). Correlated metrics can share importance, and a high importance does not demonstrate a causal relationship.</p>
+<p><strong>Discuss:</strong> 1. Which metrics are most important? Is this consistent with the boxplots from Step 3?</p>
+</section><section id="step-5-assess-the-regression" class="level2"><h2 class="anchored" data-anchor-id="step-5-assess-the-regression">Step 5: Assess the regression</h2>
+<p>The validation points were not used for training. An error value on its own says little: is an MAE of 12 percentage points good or bad? We therefore compare the model with two <strong>baselines</strong>, the simplest possible “models” that ignore the satellite data and always predict the same number:</p>
+<ul>
+<li>
+<strong>Training mean:</strong> always predict the mean imperviousness of the training points. This uses only information the model also had.</li>
+<li>
+<strong>Always 0%:</strong> always predict “unsealed”. Zero is the most common value in a study area dominated by forest; this can be known without looking at the validation data.</li>
+</ul>
+<p>If the Random Forest is hardly better than these baselines, the EVI metrics contributed little. If it is clearly better, the predictors contain real information about sealing. The two baselines can differ strongly. Because the training sample was balanced across intervals, the training mean is high (roughly 40–50%) and therefore a poor guess for the many unsealed validation points. It is easy to beat. “Always 0%” is a much stricter benchmark here, because most validation points are indeed 0.</p>
+<div class="cell">
+<details class="code-fold"><summary>Show code</summary><div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb7"><pre class="downlit sourceCode r code-with-copy"><code class="sourceCode R"><span><span class="va">validation</span><span class="op">$</span><span class="va">predicted</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/numeric.html">as.numeric</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/stats/predict.html">predict</a></span><span class="op">(</span><span class="va">rf</span>,</span>
+<span>                         newdata <span class="op">=</span> <span class="va">validation</span><span class="op">[</span>, <span class="va">predictor_names</span>, drop <span class="op">=</span> <span class="cn">FALSE</span><span class="op">]</span><span class="op">)</span><span class="op">)</span></span>
+<span><span class="co"># Positive residual = overestimation.</span></span>
+<span><span class="va">validation</span><span class="op">$</span><span class="va">residual</span> <span class="op">&lt;-</span> <span class="va">validation</span><span class="op">$</span><span class="va">predicted</span> <span class="op">-</span> <span class="va">validation</span><span class="op">$</span><span class="va">imperviousness</span></span>
+<span></span>
+<span><span class="co"># MAE, RMSE, bias and R2 for one set of reference and predicted values.</span></span>
+<span><span class="va">regression_metrics</span> <span class="op">&lt;-</span> <span class="kw">function</span><span class="op">(</span><span class="va">reference</span>, <span class="va">predicted</span><span class="op">)</span> <span class="op">{</span></span>
+<span>  <span class="va">error</span> <span class="op">&lt;-</span> <span class="va">predicted</span> <span class="op">-</span> <span class="va">reference</span></span>
+<span>  <span class="va">tss</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/sum.html">sum</a></span><span class="op">(</span><span class="op">(</span><span class="va">reference</span> <span class="op">-</span> <span class="fu"><a href="https://rdrr.io/r/base/mean.html">mean</a></span><span class="op">(</span><span class="va">reference</span><span class="op">)</span><span class="op">)</span><span class="op">^</span><span class="fl">2</span><span class="op">)</span></span>
+<span>  <span class="fu"><a href="https://rdrr.io/r/base/data.frame.html">data.frame</a></span><span class="op">(</span>n <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/length.html">length</a></span><span class="op">(</span><span class="va">reference</span><span class="op">)</span>,</span>
+<span>             MAE_pp <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/mean.html">mean</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/MathFun.html">abs</a></span><span class="op">(</span><span class="va">error</span><span class="op">)</span><span class="op">)</span>,</span>
+<span>             RMSE_pp <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/MathFun.html">sqrt</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/mean.html">mean</a></span><span class="op">(</span><span class="va">error</span><span class="op">^</span><span class="fl">2</span><span class="op">)</span><span class="op">)</span>,</span>
+<span>             bias_pp <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/mean.html">mean</a></span><span class="op">(</span><span class="va">error</span><span class="op">)</span><span class="op">)</span></span>
+<span><span class="op">}</span></span>
+<span><span class="co"># Constant predictions for the two baselines.</span></span>
+<span><span class="va">baseline_mean</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/rep.html">rep</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/mean.html">mean</a></span><span class="op">(</span><span class="va">training</span><span class="op">$</span><span class="va">imperviousness</span><span class="op">)</span>, <span class="fu"><a href="https://rdrr.io/r/base/nrow.html">nrow</a></span><span class="op">(</span><span class="va">validation</span><span class="op">)</span><span class="op">)</span></span>
+<span><span class="va">baseline_zero</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/rep.html">rep</a></span><span class="op">(</span><span class="fl">0</span>, <span class="fu"><a href="https://rdrr.io/r/base/nrow.html">nrow</a></span><span class="op">(</span><span class="va">validation</span><span class="op">)</span><span class="op">)</span></span>
+<span></span>
+<span><span class="va">metrics</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/cbind.html">rbind</a></span><span class="op">(</span></span>
+<span>  <span class="fu"><a href="https://rdrr.io/r/base/cbind.html">cbind</a></span><span class="op">(</span>model <span class="op">=</span> <span class="st">"STM Random Forest"</span>,</span>
+<span>        <span class="fu">regression_metrics</span><span class="op">(</span><span class="va">validation</span><span class="op">$</span><span class="va">imperviousness</span>, <span class="va">validation</span><span class="op">$</span><span class="va">predicted</span><span class="op">)</span><span class="op">)</span>,</span>
+<span>  <span class="fu"><a href="https://rdrr.io/r/base/cbind.html">cbind</a></span><span class="op">(</span>model <span class="op">=</span> <span class="st">"Baseline: training mean"</span>,</span>
+<span>        <span class="fu">regression_metrics</span><span class="op">(</span><span class="va">validation</span><span class="op">$</span><span class="va">imperviousness</span>, <span class="va">baseline_mean</span><span class="op">)</span><span class="op">)</span>,</span>
+<span>  <span class="fu"><a href="https://rdrr.io/r/base/cbind.html">cbind</a></span><span class="op">(</span>model <span class="op">=</span> <span class="st">"Baseline: always 0%"</span>,</span>
+<span>        <span class="fu">regression_metrics</span><span class="op">(</span><span class="va">validation</span><span class="op">$</span><span class="va">imperviousness</span>, <span class="va">baseline_zero</span><span class="op">)</span><span class="op">)</span></span>
+<span><span class="op">)</span></span>
+<span><span class="co"># R2 is itself a comparison with a constant guess (the validation mean),</span></span>
+<span><span class="co"># so it is not reported for the baselines.</span></span>
+<span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/base/print.html">print</a></span><span class="op">(</span><span class="va">metrics</span><span class="op">)</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/utils/write.table.html">write.csv</a></span><span class="op">(</span><span class="va">metrics</span>, <span class="fu"><a href="https://rdrr.io/r/base/file.path.html">file.path</a></span><span class="op">(</span><span class="va">out_dir</span>, <span class="st">"regression_metrics.csv"</span><span class="op">)</span>, row.names <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/utils/write.table.html">write.csv</a></span><span class="op">(</span><span class="va">validation</span>, <span class="fu"><a href="https://rdrr.io/r/base/file.path.html">file.path</a></span><span class="op">(</span><span class="va">out_dir</span>, <span class="st">"validation_predictions.csv"</span><span class="op">)</span>, row.names <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span></span>
+<span></span>
+<span><span class="co"># Errors separately for each reference interval.</span></span>
+<span><span class="va">interval_metrics</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/do.call.html">do.call</a></span><span class="op">(</span><span class="va">rbind</span>, <span class="fu"><a href="https://rdrr.io/r/base/lapply.html">lapply</a></span><span class="op">(</span></span>
+<span>  <span class="fu"><a href="https://rdrr.io/r/base/split.html">split</a></span><span class="op">(</span><span class="va">validation</span>, <span class="va">validation</span><span class="op">$</span><span class="va">interval</span>, drop <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span>, <span class="kw">function</span><span class="op">(</span><span class="va">d</span><span class="op">)</span> <span class="op">{</span></span>
+<span>    <span class="fu"><a href="https://rdrr.io/r/base/cbind.html">cbind</a></span><span class="op">(</span>interval <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/character.html">as.character</a></span><span class="op">(</span><span class="va">d</span><span class="op">$</span><span class="va">interval</span><span class="op">[</span><span class="fl">1</span><span class="op">]</span><span class="op">)</span>,</span>
+<span>          <span class="fu">regression_metrics</span><span class="op">(</span><span class="va">d</span><span class="op">$</span><span class="va">imperviousness</span>, <span class="va">d</span><span class="op">$</span><span class="va">predicted</span><span class="op">)</span><span class="op">)</span></span>
+<span>  <span class="op">}</span><span class="op">)</span><span class="op">)</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/base/colnames.html">rownames</a></span><span class="op">(</span><span class="va">interval_metrics</span><span class="op">)</span> <span class="op">&lt;-</span> <span class="cn">NULL</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/base/print.html">print</a></span><span class="op">(</span><span class="va">interval_metrics</span><span class="op">)</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/utils/write.table.html">write.csv</a></span><span class="op">(</span><span class="va">interval_metrics</span>, <span class="fu"><a href="https://rdrr.io/r/base/file.path.html">file.path</a></span><span class="op">(</span><span class="va">out_dir</span>, <span class="st">"errors_by_interval.csv"</span><span class="op">)</span>, row.names <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</details>
+</div>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 50%">
+<col style="width: 50%">
+</colgroup>
+<thead><tr class="header">
+<th>Statistic</th>
+<th>Interpretation</th>
+</tr></thead>
+<tbody>
+<tr class="odd">
+<td>MAE</td>
+<td>Mean absolute deviation, in <strong>percentage points (pp)</strong>
+</td>
+</tr>
+<tr class="even">
+<td>RMSE</td>
+<td>Root mean squared deviation in pp; large errors receive more weight</td>
+</tr>
+<tr class="odd">
+<td>Bias</td>
+<td>Mean of prediction minus reference; positive means overestimation</td>
+</tr>
+</tbody>
+</table>
+<div class="callout callout-style-default callout-important callout-titled">
+<div class="callout-header d-flex align-content-center">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+Important
+</div>
+</div>
+<div class="callout-body-container callout-body">
+<p><strong>What do these numbers mean?</strong></p>
+<p><strong>Units:</strong> Errors are given in <strong>percentage points (pp)</strong>. If the reference is 40% and the model predicts 52%, the error is 12 pp.&nbsp;This is not a “12% error”, which would be 12% of 40, i.e.&nbsp;4.8. - <strong>What is compared:</strong> All scores describe agreement with the IMD 2021 product at our validation points. They do not tell you the true sealing in 2020, and they do not apply to all of Berlin. - <strong>Overall vs.&nbsp;interval scores:</strong> Intervals have very different numbers of points (e.g.&nbsp;1,000 at 0% but only 30 above 80%). Report the overall score calculated from all points. Do not average the six interval scores, because that gives 30 points the same weight as 1,000.</p>
+</div>
+</div>
+<div class="cell">
+<details class="code-fold"><summary>Show code</summary><div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb8"><pre class="downlit sourceCode r code-with-copy"><code class="sourceCode R"><span><span class="co"># Define a reusable function to create two diagnostic plots</span></span>
+<span><span class="co"># for evaluating the regression model.</span></span>
+<span><span class="va">plot_diagnostics</span> <span class="op">&lt;-</span> <span class="kw">function</span><span class="op">(</span><span class="va">reference</span>, <span class="va">predicted</span>, <span class="va">title</span> <span class="op">=</span> <span class="st">"Spatial validation"</span><span class="op">)</span> <span class="op">{</span></span>
+<span></span>
+<span>  <span class="co"># Arrange two plots side by side and adjust the plot margins.</span></span>
+<span>  <span class="co"># Store the original graphical settings.</span></span>
+<span>  <span class="va">old_par</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/graphics/par.html">par</a></span><span class="op">(</span>mfrow <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html">c</a></span><span class="op">(</span><span class="fl">1</span>, <span class="fl">2</span><span class="op">)</span>, mar <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html">c</a></span><span class="op">(</span><span class="fl">4.5</span>, <span class="fl">4.5</span>, <span class="fl">3</span>, <span class="fl">1</span><span class="op">)</span><span class="op">)</span></span>
+<span></span>
+<span>  <span class="co"># Automatically restore the original graphical settings</span></span>
+<span>  <span class="co"># when the function finishes.</span></span>
+<span>  <span class="fu"><a href="https://rdrr.io/r/base/on.exit.html">on.exit</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/graphics/par.html">par</a></span><span class="op">(</span><span class="va">old_par</span><span class="op">)</span><span class="op">)</span></span>
+<span></span>
+<span>  <span class="co"># Left plot: compare predicted and reference imperviousness values.</span></span>
+<span>  <span class="co"># Each point represents one validation sample.</span></span>
+<span>  <span class="co"># Both axes cover the full range of imperviousness (0-100%).</span></span>
+<span>  <span class="co"># asp = 1 ensures equal scaling of both axes.</span></span>
+<span>  <span class="co"># Semi-transparent symbols help identify overlapping observations.</span></span>
+<span>  <span class="fu"><a href="https://rdrr.io/r/graphics/plot.default.html">plot</a></span><span class="op">(</span><span class="va">reference</span>, <span class="va">predicted</span>, xlim <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html">c</a></span><span class="op">(</span><span class="fl">0</span>, <span class="fl">100</span><span class="op">)</span>, ylim <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html">c</a></span><span class="op">(</span><span class="fl">0</span>, <span class="fl">100</span><span class="op">)</span>, pch <span class="op">=</span> <span class="fl">16</span>,</span>
+<span>       col <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/grDevices/adjustcolor.html">adjustcolor</a></span><span class="op">(</span><span class="st">"#1565C0"</span>, alpha.f <span class="op">=</span> <span class="fl">0.3</span><span class="op">)</span>,</span>
+<span>       xlab <span class="op">=</span> <span class="st">"Reference IMD 2021 (%)"</span>, ylab <span class="op">=</span> <span class="st">"Predicted imperviousness (%)"</span>,</span>
+<span>       main <span class="op">=</span> <span class="va">title</span>, asp <span class="op">=</span> <span class="fl">1</span><span class="op">)</span></span>
+<span></span>
+<span>  <span class="co"># Add the 1:1 reference line representing perfect predictions.</span></span>
+<span>  <span class="co"># Points above the line indicate overestimation,</span></span>
+<span>  <span class="co"># while points below the line indicate underestimation.</span></span>
+<span>  <span class="fu"><a href="https://rdrr.io/r/graphics/abline.html">abline</a></span><span class="op">(</span><span class="fl">0</span>, <span class="fl">1</span>, col <span class="op">=</span> <span class="st">"#D94801"</span>, lwd <span class="op">=</span> <span class="fl">2</span><span class="op">)</span></span>
+<span></span>
+<span>  <span class="co"># Right plot: visualise prediction residuals against reference values.</span></span>
+<span>  <span class="co"># This plot helps identify systematic errors along the imperviousness</span></span>
+<span>  <span class="co"># gradient and changes in the magnitude of prediction errors.</span></span>
+<span>  <span class="co"># Positive residuals indicate overestimation.</span></span>
+<span>  <span class="co"># Negative residuals indicate underestimation.</span></span>
+<span>  <span class="fu"><a href="https://rdrr.io/r/graphics/plot.default.html">plot</a></span><span class="op">(</span><span class="va">reference</span>, <span class="va">predicted</span> <span class="op">-</span> <span class="va">reference</span>, xlim <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html">c</a></span><span class="op">(</span><span class="fl">0</span>, <span class="fl">100</span><span class="op">)</span>, ylim <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html">c</a></span><span class="op">(</span><span class="op">-</span><span class="fl">100</span>, <span class="fl">100</span><span class="op">)</span>,</span>
+<span>       pch <span class="op">=</span> <span class="fl">16</span>, col <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/grDevices/adjustcolor.html">adjustcolor</a></span><span class="op">(</span><span class="st">"#1565C0"</span>, alpha.f <span class="op">=</span> <span class="fl">0.3</span><span class="op">)</span>,</span>
+<span>       xlab <span class="op">=</span> <span class="st">"Reference IMD 2021 (%)"</span>, ylab <span class="op">=</span> <span class="st">"Prediction - reference (pp)"</span>,</span>
+<span>       main <span class="op">=</span> <span class="st">"Residuals"</span><span class="op">)</span></span>
+<span></span>
+<span>  <span class="co"># Add a horizontal line at zero, representing error-free predictions.</span></span>
+<span>  <span class="fu"><a href="https://rdrr.io/r/graphics/abline.html">abline</a></span><span class="op">(</span>h <span class="op">=</span> <span class="fl">0</span>, col <span class="op">=</span> <span class="st">"#D94801"</span>, lwd <span class="op">=</span> <span class="fl">2</span><span class="op">)</span></span>
+<span><span class="op">}</span></span>
+<span></span>
+<span><span class="co"># Display the diagnostic plots for the spatial validation dataset.</span></span>
+<span><span class="fu">plot_diagnostics</span><span class="op">(</span><span class="va">validation</span><span class="op">$</span><span class="va">imperviousness</span>, <span class="va">validation</span><span class="op">$</span><span class="va">predicted</span><span class="op">)</span></span>
+<span></span>
+<span><span class="co"># Open a PNG graphics device to export the diagnostic plots.</span></span>
+<span><span class="co"># Specify the image dimensions in pixels and the resolution in dpi.</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/grDevices/png.html">png</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/file.path.html">file.path</a></span><span class="op">(</span><span class="va">out_dir</span>, <span class="st">"validation_diagnostics.png"</span><span class="op">)</span>,</span>
+<span>    width <span class="op">=</span> <span class="fl">1500</span>, height <span class="op">=</span> <span class="fl">700</span>, res <span class="op">=</span> <span class="fl">150</span><span class="op">)</span></span>
+<span></span>
+<span><span class="co"># Generate the same diagnostic plots in the output file.</span></span>
+<span><span class="fu">plot_diagnostics</span><span class="op">(</span><span class="va">validation</span><span class="op">$</span><span class="va">imperviousness</span>, <span class="va">validation</span><span class="op">$</span><span class="va">predicted</span><span class="op">)</span></span>
+<span></span>
+<span><span class="co"># Close the graphics device and finalise the PNG file.</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/grDevices/dev.html">dev.off</a></span><span class="op">(</span><span class="op">)</span></span>
+<span></span>
+<span><span class="co"># Convert the validation data frame into a spatial point dataset.</span></span>
+<span><span class="co"># Use the x and y coordinates and assign the CRS of the predictor raster.</span></span>
+<span><span class="co"># Each point retains its reference value, prediction, residual</span></span>
+<span><span class="co"># and other attributes.</span></span>
+<span><span class="va">validation_points</span> <span class="op">&lt;-</span> <span class="fu">vect</span><span class="op">(</span><span class="va">validation</span>, geom <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html">c</a></span><span class="op">(</span><span class="st">"x"</span>, <span class="st">"y"</span><span class="op">)</span>, crs <span class="op">=</span> <span class="fu">crs</span><span class="op">(</span><span class="va">predictors</span><span class="op">)</span><span class="op">)</span></span>
+<span></span>
+<span><span class="co"># Export the validation points as a GeoPackage for further analysis in QGIS.</span></span>
+<span><span class="co"># Mapping the residuals allows us to investigate the spatial distribution</span></span>
+<span><span class="co"># of prediction errors and identify areas of systematic over- or underestimation.</span></span>
+<span><span class="fu">writeVector</span><span class="op">(</span><span class="va">validation_points</span>, <span class="fu"><a href="https://rdrr.io/r/base/file.path.html">file.path</a></span><span class="op">(</span><span class="va">out_dir</span>, <span class="st">"validation_residuals.gpkg"</span><span class="op">)</span>,</span>
+<span>            overwrite <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</details>
+</div>
+<p>Points on the 1:1 line agree with the reference; points above it are overestimated. In QGIS, display <code>validation_residuals.gpkg</code> with <strong>Graduated</strong> symbology on <code>residual</code> and a diverging colour ramp centred on zero (e.g.&nbsp;−50 to +50). Check whether large deviations cluster in particular environments.</p>
+<p><strong>Discuss:</strong> 1. How much better than the training-mean baseline is the model, in MAE and RMSE? 2. In which interval is the error largest? How many validation points does this interval contain? 3. Look at the bias per interval: are low values overestimated and high values underestimated? Why is this typical for a model that averages training responses? 4. How does the spatial validation RMSE compare with the OOB RMSE from Step 4? Explain the difference. 5. Where do large residuals cluster in QGIS (water, sports grounds, rail tracks, tree-lined streets, building edges)? 6. Would the June BAP, alone or with the STMs, likely improve the estimates? For which surfaces?</p>
+</section><section id="step-6-create-the-imperviousness-map" class="level2"><h2 class="anchored" data-anchor-id="step-6-create-the-imperviousness-map">Step 6: Create the imperviousness map</h2>
+<p>Apply the model to the same nine STM layers. Missing predictor values remain gaps. A regression forest averages training responses, so predictions stay within the observed training range; it cannot extrapolate.</p>
+<div class="cell">
+<details class="code-fold"><summary>Show code</summary><div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb9"><pre class="downlit sourceCode r code-with-copy"><code class="sourceCode R"><span><span class="co"># Apply the trained Random Forest regression model to the entire predictor raster.</span></span>
+<span><span class="co"># For each pixel, the nine EVI spectral-temporal metrics are used to predict</span></span>
+<span><span class="co"># the corresponding imperviousness value in percent.</span></span>
+<span><span class="co"># na.rm = TRUE excludes pixels with missing predictor values from prediction.</span></span>
+<span><span class="va">imperviousness_prediction</span> <span class="op">&lt;-</span> <span class="fu">terra</span><span class="fu">::</span><span class="fu">predict</span><span class="op">(</span><span class="va">predictors</span>, <span class="va">rf</span>, na.rm <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span></span>
+<span></span>
+<span><span class="co"># Assign a descriptive name to the resulting raster layer.</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/base/names.html">names</a></span><span class="op">(</span><span class="va">imperviousness_prediction</span><span class="op">)</span> <span class="op">&lt;-</span> <span class="st">"predicted_imperviousness_percent"</span></span>
+<span></span>
+<span><span class="co"># Visualise the predicted imperviousness using the predefined colour palette.</span></span>
+<span><span class="co"># Use a fixed display range of 0-100% to ensure consistent visualisation</span></span>
+<span><span class="co"># and facilitate comparison with the reference imperviousness data.</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/graphics/plot.default.html">plot</a></span><span class="op">(</span><span class="va">imperviousness_prediction</span>, col <span class="op">=</span> <span class="va">sealing_colours</span>, range <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html">c</a></span><span class="op">(</span><span class="fl">0</span>, <span class="fl">100</span><span class="op">)</span>,</span>
+<span>     main <span class="op">=</span> <span class="st">"STM 2020 estimate calibrated to IMD 2021 (%)"</span><span class="op">)</span></span>
+<span></span>
+<span><span class="co"># Export the predicted imperviousness map as a GeoTIFF.</span></span>
+<span><span class="co"># FLT4S stores continuous floating-point values rather than integers.</span></span>
+<span><span class="co"># LZW applies lossless compression to reduce the file size.</span></span>
+<span><span class="fu">writeRaster</span><span class="op">(</span><span class="va">imperviousness_prediction</span>,</span>
+<span>            <span class="fu"><a href="https://rdrr.io/r/base/file.path.html">file.path</a></span><span class="op">(</span><span class="va">out_dir</span>, <span class="st">"imperviousness_STM2020_IMD2021.tif"</span><span class="op">)</span>,</span>
+<span>            overwrite <span class="op">=</span> <span class="cn">TRUE</span>, datatype <span class="op">=</span> <span class="st">"FLT4S"</span>, gdal <span class="op">=</span> <span class="st">"COMPRESS=LZW"</span><span class="op">)</span></span>
+<span></span>
+<span><span class="co"># Save the trained Random Forest model as an R object.</span></span>
+<span><span class="co"># The model can later be reloaded using readRDS() without retraining it,</span></span>
+<span><span class="co"># for example to make predictions for another suitable predictor dataset.</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/base/readRDS.html">saveRDS</a></span><span class="op">(</span><span class="va">rf</span>, <span class="fu"><a href="https://rdrr.io/r/base/file.path.html">file.path</a></span><span class="op">(</span><span class="va">out_dir</span>, <span class="st">"random_forest_regression.rds"</span><span class="op">)</span><span class="op">)</span></span>
+<span></span>
+<span><span class="co"># Store the main workflow settings and model parameters for reproducibility.</span></span>
+<span><span class="va">settings</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html">list</a></span><span class="op">(</span></span>
+<span></span>
+<span>  <span class="co"># Input datasets and their temporal reference.</span></span>
+<span>  stm_file <span class="op">=</span> <span class="va">stm_file</span>,</span>
+<span>  reference_file <span class="op">=</span> <span class="va">reference_file</span>,</span>
+<span>  predictor_year <span class="op">=</span> <span class="fl">2020</span>,</span>
+<span>  reference_year <span class="op">=</span> <span class="fl">2021</span>,</span>
+<span></span>
+<span>  <span class="co"># Names of the predictor variables used for model training.</span></span>
+<span>  predictor_names <span class="op">=</span> <span class="va">predictor_names</span>,</span>
+<span></span>
+<span>  <span class="co"># Random Forest model parameters.</span></span>
+<span>  ntree <span class="op">=</span> <span class="fl">500</span>,</span>
+<span>  mtry <span class="op">=</span> <span class="va">rf</span><span class="op">$</span><span class="va">mtry</span>,</span>
+<span>  nodesize <span class="op">=</span> <span class="fl">5</span>,</span>
+<span></span>
+<span>  <span class="co"># Number of training and validation samples.</span></span>
+<span>  n_training <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/nrow.html">nrow</a></span><span class="op">(</span><span class="va">training</span><span class="op">)</span>,</span>
+<span>  n_validation <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/nrow.html">nrow</a></span><span class="op">(</span><span class="va">validation</span><span class="op">)</span>,</span>
+<span></span>
+<span>  <span class="co"># Minimum and maximum response values represented in the training data.</span></span>
+<span>  training_response_range <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/range.html">range</a></span><span class="op">(</span><span class="va">training</span><span class="op">$</span><span class="va">imperviousness</span><span class="op">)</span>,</span>
+<span></span>
+<span>  <span class="co"># Random seed used for reproducible model training.</span></span>
+<span>  seed_forest <span class="op">=</span> <span class="fl">2023</span></span>
+<span><span class="op">)</span></span>
+<span></span>
+<span><span class="co"># Save the settings in a text file that can be read back into R using dget().</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/base/dput.html">dput</a></span><span class="op">(</span><span class="va">settings</span>, <span class="fu"><a href="https://rdrr.io/r/base/file.path.html">file.path</a></span><span class="op">(</span><span class="va">out_dir</span>, <span class="st">"settings.txt"</span><span class="op">)</span><span class="op">)</span></span>
+<span></span>
+<span><span class="co"># Record information about the R environment, including the R version,</span></span>
+<span><span class="co"># operating system and package versions.</span></span>
+<span><span class="co"># This information helps reproduce the analysis at a later stage.</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/utils/capture.output.html">capture.output</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/utils/sessionInfo.html">sessionInfo</a></span><span class="op">(</span><span class="op">)</span>, file <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/file.path.html">file.path</a></span><span class="op">(</span><span class="va">out_dir</span>, <span class="st">"sessionInfo.txt"</span><span class="op">)</span><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</details>
+</div>
+<p>Add the prediction to QGIS and use <strong>Singleband pseudocolor</strong> with the same colour ramp and fixed <strong>0–100</strong> limits. Display the reference points on top, styled by <code>imperviousness</code> with the same colours, and compare at the same scale.</p>
+<p>The map covers all cells with complete predictors, including training blocks and areas without reference points. Only the validation points provide the reported evaluation. Values between 0 and 100 are not a guarantee of accurate predictions.</p>
+<p><strong>Discuss:</strong> 1. Does the map reproduce the main structures you expect (road network, building blocks, parks)? 2. Where does the map look smoother or noisier than expected? 3. Are there areas where the prediction never reaches 0% or 100%, although reference points nearby do?</p>
+<section id="optional-how-strongly-do-the-trees-agree" class="level3"><h3 class="anchored" data-anchor-id="optional-how-strongly-do-the-trees-agree">Optional: How strongly do the trees agree?</h3>
+<p>In the classification, the share of trees voting for the winning class showed how certain the forest was. In a regression, each of the 500 trees predicts a number. The <strong>standard deviation across trees</strong> shows how much they disagree for each pixel.</p>
+<div class="cell">
+<details class="code-fold"><summary>Show code</summary><div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb10"><pre class="downlit sourceCode r code-with-copy"><code class="sourceCode R"><span><span class="co"># Define a function that returns two values for each pixel:</span></span>
+<span><span class="co"># forest_mean: mean prediction across all 500 regression trees.</span></span>
+<span><span class="co"># tree_sd: standard deviation of the individual tree predictions.</span></span>
+<span><span class="co"># The standard deviation describes the degree of agreement among the trees.</span></span>
+<span><span class="va">tree_summary</span> <span class="op">&lt;-</span> <span class="kw">function</span><span class="op">(</span><span class="va">model</span>, <span class="va">data</span>, <span class="va">...</span><span class="op">)</span> <span class="op">{</span></span>
+<span></span>
+<span>  <span class="co"># Obtain both the aggregated Random Forest prediction</span></span>
+<span>  <span class="co"># and the predictions of all individual trees.</span></span>
+<span>  <span class="va">p</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/stats/predict.html">predict</a></span><span class="op">(</span><span class="va">model</span>, <span class="va">data</span>, predict.all <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span></span>
+<span></span>
+<span>  <span class="co"># Calculate the standard deviation across the individual tree predictions</span></span>
+<span>  <span class="co"># for each observation (pixel).</span></span>
+<span>  <span class="co"># apply(..., 1, sd) calculates the standard deviation across each row.</span></span>
+<span>  <span class="fu"><a href="https://rdrr.io/r/base/data.frame.html">data.frame</a></span><span class="op">(</span>forest_mean <span class="op">=</span> <span class="va">p</span><span class="op">$</span><span class="va">aggregate</span>,</span>
+<span>             tree_sd <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/apply.html">apply</a></span><span class="op">(</span><span class="va">p</span><span class="op">$</span><span class="va">individual</span>, <span class="fl">1</span>, <span class="va">sd</span><span class="op">)</span><span class="op">)</span></span>
+<span><span class="op">}</span></span>
+<span></span>
+<span><span class="co"># Apply the function to the entire predictor raster.</span></span>
+<span><span class="co"># Unlike the previous prediction, this produces two output layers.</span></span>
+<span><span class="co"># This operation can be computationally expensive because</span></span>
+<span><span class="co"># the individual predictions of all 500 trees are required for each pixel.</span></span>
+<span><span class="va">tree_agreement</span> <span class="op">&lt;-</span> <span class="fu">terra</span><span class="fu">::</span><span class="fu">predict</span><span class="op">(</span><span class="va">predictors</span>, <span class="va">rf</span>, fun <span class="op">=</span> <span class="va">tree_summary</span>, na.rm <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span></span>
+<span></span>
+<span><span class="co"># Assign descriptive names to the two output layers.</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/base/names.html">names</a></span><span class="op">(</span><span class="va">tree_agreement</span><span class="op">)</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html">c</a></span><span class="op">(</span><span class="st">"forest_mean"</span>, <span class="st">"tree_sd"</span><span class="op">)</span></span>
+<span></span>
+<span><span class="co"># Visualise the spatial variation in the standard deviation of tree predictions.</span></span>
+<span><span class="co"># Low values indicate strong agreement among the individual trees.</span></span>
+<span><span class="co"># High values indicate greater disagreement among the trees.</span></span>
+<span><span class="co"># The standard deviation is expressed in percentage points.</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/graphics/plot.default.html">plot</a></span><span class="op">(</span><span class="va">tree_agreement</span><span class="op">[[</span><span class="st">"tree_sd"</span><span class="op">]</span><span class="op">]</span>, col <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/grDevices/palettes.html">hcl.colors</a></span><span class="op">(</span><span class="fl">50</span>, <span class="st">"viridis"</span><span class="op">)</span>,</span>
+<span>     main <span class="op">=</span> <span class="st">"Standard deviation of tree predictions (pp)"</span><span class="op">)</span></span>
+<span></span>
+<span><span class="co"># Export the standard deviation layer as a floating-point GeoTIFF.</span></span>
+<span><span class="fu">writeRaster</span><span class="op">(</span><span class="va">tree_agreement</span><span class="op">[[</span><span class="st">"tree_sd"</span><span class="op">]</span><span class="op">]</span>, <span class="fu"><a href="https://rdrr.io/r/base/file.path.html">file.path</a></span><span class="op">(</span><span class="va">out_dir</span>, <span class="st">"tree_sd.tif"</span><span class="op">)</span>,</span>
+<span>            overwrite <span class="op">=</span> <span class="cn">TRUE</span>, datatype <span class="op">=</span> <span class="st">"FLT4S"</span>, gdal <span class="op">=</span> <span class="st">"COMPRESS=LZW"</span><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</details>
+</div>
+<p><strong>Discuss</strong>: 1. Where do the results of the decisions trees show high standard deviations, where low?</p>
+</section></section><section id="homework-regression-with-the-june-bap" class="level2"><h2 class="anchored" data-anchor-id="homework-regression-with-the-june-bap">Homework: regression with the June BAP</h2>
+<p><strong>Required:</strong> Repeat Steps 3–6 with the <strong>ten bands of the June BAP</strong> as predictors. Use exactly the <strong>same reference points</strong> and the same split, so that the two models are comparable. Save the results in a separate output folder.</p>
+<div class="cell">
+<details class="code-fold"><summary>Show code</summary><div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb11"><pre class="downlit sourceCode r code-with-copy"><code class="sourceCode R"><span><span class="va">bap</span> <span class="op">&lt;-</span> <span class="fu">rast</span><span class="op">(</span><span class="st">"data/BAP_20200601_reflectance.tif"</span><span class="op">)</span></span>
+<span><span class="va">bap</span> <span class="op">&lt;-</span> <span class="fu">ifel</span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/is.finite.html">is.finite</a></span><span class="op">(</span><span class="va">bap</span><span class="op">)</span>, <span class="va">bap</span>, <span class="cn">NA</span><span class="op">)</span></span>
+<span><span class="va">bap_names</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/names.html">names</a></span><span class="op">(</span><span class="va">bap</span><span class="op">)</span></span>
+<span></span>
+<span><span class="va">bap_dir</span> <span class="op">&lt;-</span> <span class="st">"output/Regression_BAP"</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/base/files2.html">dir.create</a></span><span class="op">(</span><span class="va">bap_dir</span>, recursive <span class="op">=</span> <span class="cn">TRUE</span>, showWarnings <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span></span>
+<span></span>
+<span><span class="co">### Now it's your turn ....</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</details>
+</div>
+<p>1.Open both maps in QGIS with identical styling. 2. For which intervals does the BAP model improve or worsen the estimates? Judge by the interval-specific results, not only by the overall score. 3. Where do the STM and BAP maps disagree? Show one example at the same location and scale and suggest an explanation (e.g.&nbsp;shadows, bare soil in June, tree crowns above streets). 4. How does the information differ between one multiband snapshot and nine EVI summaries of a full year? A smoother map is not automatically a more accurate one.</p>
+</section><section id="optional-combine-bap-and-stms" class="level2"><h2 class="anchored" data-anchor-id="optional-combine-bap-and-stms">Optional: combine BAP and STMs</h2>
+<p>Stack the ten BAP bands and the nine STMs into one raster with 19 layers. Keep the reference points, the split and the model settings unchanged, so that the combined model can be compared with the two previous ones.</p>
+<div class="cell">
+<details class="code-fold"><summary>Show code</summary><div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb12"><pre class="downlit sourceCode r code-with-copy"><code class="sourceCode R"><span><span class="va">combined_dir</span> <span class="op">&lt;-</span> <span class="st">"output/Regression_combined"</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/base/files2.html">dir.create</a></span><span class="op">(</span><span class="va">combined_dir</span>, recursive <span class="op">=</span> <span class="cn">TRUE</span>, showWarnings <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span></span>
+<span></span>
+<span><span class="co"># Both rasters must share the same grid (CRS, extent, resolution, alignment).</span></span>
+<span><span class="fu">compareGeom</span><span class="op">(</span><span class="va">bap</span>, <span class="va">predictors</span>, stopOnError <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span></span>
+<span><span class="co"># c() appends layers; it does not average values or change the resolution.</span></span>
+<span><span class="va">combined</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html">c</a></span><span class="op">(</span><span class="va">bap</span>, <span class="va">predictors</span><span class="op">)</span></span>
+<span><span class="va">combined_names</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/names.html">names</a></span><span class="op">(</span><span class="va">combined</span><span class="op">)</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/base/stopifnot.html">stopifnot</a></span><span class="op">(</span><span class="fu">nlyr</span><span class="op">(</span><span class="va">combined</span><span class="op">)</span> <span class="op">==</span> <span class="fl">19</span><span class="op">)</span></span>
+<span></span>
+<span><span class="co"># Now it's your turn.</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</details>
+</div>
+</section><section id="what-to-submit" class="level2"><h2 class="anchored" data-anchor-id="what-to-submit">What to submit</h2>
+<ol type="1">
+<li>
+<strong>Reference review:</strong> Two plausible and one questionable reference point from the QGIS review, each with <code>sample_id</code>, IMD value, a short description of what you see and your judgement.</li>
+<li>
+<strong>Short report on STM versus BAP:</strong> Briefly describe the workflow of the regression. Report MAE, RMSE, bias and R² for both models and the baseline, include both validation scatterplots, and discuss one interval where the models perform poorly, with its sample size. Compare OOB and spatial validation.</li>
+<li>
+<strong>One simple QGIS map:</strong> predicted imperviousness with a continuous legend in %, scale bar, title and data sources, e.g.&nbsp;<em>Imperviousness estimate from 2020 EVI-STMs, calibrated against Copernicus IMD 2021</em>. Briefly discuss two locations with contrasting results, supported by the reference and the residual points. A complex layout is not required.</li>
+</ol>
+<p><strong>Optional:</strong> Evaluate the combined model against both single models and discuss whether the additional predictors justify the more complex input.</p>
+</section><section id="sources" class="level2"><h2 class="anchored" data-anchor-id="sources">Sources</h2>
+<ul>
+<li>
+<a href="https://land.copernicus.eu/en/products/high-resolution-layer-imperviousness/imperviousness-density-2021">Copernicus Land Monitoring Service: Imperviousness Density 2021</a>, including the Product User Manual and ATBD. IMD 2021 (10 m): <a href="https://doi.org/10.2909/34ef6334-d432-4041-a3da-67e156d6501d">DOI 10.2909/34ef6334-d432-4041-a3da-67e156d6501d</a>.</li>
+<li>
+<a href="https://rspatial.github.io/terra/reference/extract.html">terra: value extraction</a>, <a href="https://rspatial.github.io/terra/reference/project.html">coordinate transformation</a> and <a href="https://rspatial.github.io/terra/reference/predict.html">raster prediction</a>.</li>
+<li>
+<a href="https://cran.r-project.org/web/packages/randomForest/randomForest.pdf">randomForest: package documentation</a>.</li>
+<li>
+<a href="https://docs.qgis.org/latest/en/docs/user_manual/">QGIS User Guide</a>.</li>
+</ul>
+<p>Predictors: Sentinel-2 EVI-STM and June BAP for 2020, prepared in the course. Reference: point sample derived from European Union, Copernicus Land Monitoring Service, IMD 2021; include the DOI and the product version in submissions. Derived teaching outputs are not official Copernicus products. Product information checked on 29 November 2026.</p>
+
+
+</section></main><!-- /main --><script id="quarto-html-after-body" type="application/javascript">
+  window.document.addEventListener("DOMContentLoaded", function (event) {
+    const icon = "";
+    const anchorJS = new window.AnchorJS();
+    anchorJS.options = {
+      placement: 'right',
+      icon: icon
+    };
+    anchorJS.add('.anchored');
+    const isCodeAnnotation = (el) => {
+      for (const clz of el.classList) {
+        if (clz.startsWith('code-annotation-')) {                     
+          return true;
+        }
+      }
+      return false;
+    }
+    const onCopySuccess = function(e) {
+      // button target
+      const button = e.trigger;
+      // don't keep focus
+      button.blur();
+      // flash "checked"
+      button.classList.add('code-copy-button-checked');
+      var currentTitle = button.getAttribute("title");
+      button.setAttribute("title", "Copied!");
+      let tooltip;
+      if (window.bootstrap) {
+        button.setAttribute("data-bs-toggle", "tooltip");
+        button.setAttribute("data-bs-placement", "left");
+        button.setAttribute("data-bs-title", "Copied!");
+        tooltip = new bootstrap.Tooltip(button, 
+          { trigger: "manual", 
+            customClass: "code-copy-button-tooltip",
+            offset: [0, -8]});
+        tooltip.show();    
+      }
+      setTimeout(function() {
+        if (tooltip) {
+          tooltip.hide();
+          button.removeAttribute("data-bs-title");
+          button.removeAttribute("data-bs-toggle");
+          button.removeAttribute("data-bs-placement");
+        }
+        button.setAttribute("title", currentTitle);
+        button.classList.remove('code-copy-button-checked');
+      }, 1000);
+      // clear code selection
+      e.clearSelection();
+    }
+    const getTextToCopy = function(trigger) {
+      const outerScaffold = trigger.parentElement.cloneNode(true);
+      const codeEl = outerScaffold.querySelector('code');
+      for (const childEl of codeEl.children) {
+        if (isCodeAnnotation(childEl)) {
+          childEl.remove();
+        }
+      }
+      return codeEl.innerText;
+    }
+    const clipboard = new window.ClipboardJS('.code-copy-button:not([data-in-quarto-modal])', {
+      text: getTextToCopy
+    });
+    clipboard.on('success', onCopySuccess);
+    if (window.document.getElementById('quarto-embedded-source-code-modal')) {
+      const clipboardModal = new window.ClipboardJS('.code-copy-button[data-in-quarto-modal]', {
+        text: getTextToCopy,
+        container: window.document.getElementById('quarto-embedded-source-code-modal')
+      });
+      clipboardModal.on('success', onCopySuccess);
+    }
+    const viewSource = window.document.getElementById('quarto-view-source') ||
+                       window.document.getElementById('quarto-code-tools-source');
+    if (viewSource) {
+      const sourceUrl = viewSource.getAttribute("data-quarto-source-url");
+      viewSource.addEventListener("click", function(e) {
+        if (sourceUrl) {
+          // rstudio viewer pane
+          if (/\bcapabilities=\b/.test(window.location)) {
+            window.open(sourceUrl);
+          } else {
+            window.location.href = sourceUrl;
+          }
+        } else {
+          const modal = new bootstrap.Modal(document.getElementById('quarto-embedded-source-code-modal'));
+          modal.show();
+        }
+        return false;
+      });
+    }
+    function toggleCodeHandler(show) {
+      return function(e) {
+        const cellDetails = window.document.querySelectorAll(".cell details.code-fold");
+        for (let i=0; i<cellDetails.length; i++) {
+          const details = cellDetails[i];
+          if (show) {
+            details.open = true;
+          } else {
+            details.removeAttribute("open");
+          }
+        }
+        const cellCodeDivs = window.document.querySelectorAll(".cell div.sourceCode.cell-code");
+        const fromCls = show ? "hidden" : "unhidden";
+        const toCls = show ? "unhidden" : "hidden";
+        for (let i=0; i<cellCodeDivs.length; i++) {
+          const codeDiv = cellCodeDivs[i];
+          if (codeDiv.classList.contains(fromCls)) {
+            codeDiv.classList.remove(fromCls);
+            codeDiv.classList.add(toCls);
+          } 
+        }
+        return false;
+      }
+    }
+    const hideAllCode = window.document.getElementById("quarto-hide-all-code");
+    if (hideAllCode) {
+      hideAllCode.addEventListener("click", toggleCodeHandler(false));
+    }
+    const showAllCode = window.document.getElementById("quarto-show-all-code");
+    if (showAllCode) {
+      showAllCode.addEventListener("click", toggleCodeHandler(true));
+    }
+      var localhostRegex = new RegExp(/^(?:http|https):\/\/localhost\:?[0-9]*\//);
+      var mailtoRegex = new RegExp(/^mailto:/);
+        var filterRegex = new RegExp('/' + window.location.host + '/');
+      var isInternal = (href) => {
+          return filterRegex.test(href) || localhostRegex.test(href) || mailtoRegex.test(href);
+      }
+      // Inspect non-navigation links and adorn them if external
+      window.quartoDecorateExternalLinks = function (root) {
+     var links = (root || window.document).querySelectorAll('a[href]:not(.nav-link):not(.navbar-brand):not(.toc-action):not(.sidebar-link):not(.sidebar-item-toggle):not(.pagination-link):not(.no-external):not([aria-hidden]):not(.dropdown-item):not(.quarto-navigation-tool):not(.about-link)');
+      for (var i=0; i<links.length; i++) {
+        const link = links[i];
+        if (!isInternal(link.href)) {
+          // undo the damage that might have been done by quarto-nav.js in the case of
+          // links that we want to consider external
+          if (link.dataset.originalHref !== undefined) {
+            link.href = link.dataset.originalHref;
+          }
+          if (!link.classList.contains('no-external-icon')) {
+          }
+        }
+      }
+      };
+      window.quartoDecorateExternalLinks(window.document);
+    // Esc closes the popup (WCAG 1.4.13) and focus leaving both trigger and
+    // popup closes it (WCAG 2.4.11); tippy handles neither for interactive popups.
+    const hideOnEscAndFocusOut = {
+      name: 'hideOnEscAndFocusOut',
+      defaultValue: true,
+      fn(instance) {
+        const dismiss = () => {
+          // A show scheduled by the trigger delay would otherwise reopen it
+          instance.clearDelayTimeouts();
+          instance.hide();
+        };
+        const onKeyDown = (event) => {
+          if (event.key !== 'Escape') {
+            return;
+          }
+          // Keep Esc from also reaching page handlers (e.g. reveal.js overview),
+          // except an open reveal.js slide menu, which Esc should close too.
+          // The menu handles keys only when its keyboard option is on.
+          const menuHandlesEsc = window.Reveal?.getPlugin?.('menu')?.isOpen() &&
+            window.Reveal.getConfig().menu?.keyboard !== false;
+          if (!menuHandlesEsc) {
+            event.stopPropagation();
+          }
+          if (instance.popper.contains(window.document.activeElement)) {
+            // Disabled while refocusing so the focus trigger does not reopen it
+            instance.disable();
+            instance.reference.focus();
+            instance.enable();
+          }
+          dismiss();
+        };
+        const onFocusOut = (event) => {
+          const target = event.relatedTarget;
+          if (target && !instance.reference.contains(target) &&
+              !instance.popper.contains(target)) {
+            dismiss();
+          }
+        };
+        // On the trigger too: a click trigger (code-annotations: select) has no
+        // blur handling. Attached for the instance's lifetime so leaving the
+        // trigger also cancels a show still pending on the trigger delay.
+        instance.reference.addEventListener('focusout', onFocusOut);
+        return {
+          onShow() {
+            window.document.addEventListener('keydown', onKeyDown, true);
+            instance.popper.addEventListener('focusout', onFocusOut);
+          },
+          onHide() {
+            window.document.removeEventListener('keydown', onKeyDown, true);
+            instance.popper.removeEventListener('focusout', onFocusOut);
+          },
+          onDestroy() {
+            instance.reference.removeEventListener('focusout', onFocusOut);
+          },
+        };
+      },
+    };
+    function tippyHover(el, contentFn, onTriggerFn, onUntriggerFn) {
+      const config = {
+        allowHTML: true,
+        maxWidth: 500,
+        delay: 100,
+        arrow: false,
+        appendTo: function(el) {
+            return el.parentElement;
+        },
+        interactive: true,
+        interactiveBorder: 10,
+        theme: 'quarto',
+        placement: 'bottom-start',
+        plugins: [hideOnEscAndFocusOut],
+      };
+      if (contentFn) {
+        config.content = contentFn;
+      }
+      if (onTriggerFn) {
+        config.onTrigger = onTriggerFn;
+      }
+      if (onUntriggerFn) {
+        config.onUntrigger = onUntriggerFn;
+      }
+      window.tippy(el, config); 
+    }
+    const noterefs = window.document.querySelectorAll('a[role="doc-noteref"]');
+    for (var i=0; i<noterefs.length; i++) {
+      const ref = noterefs[i];
+      tippyHover(ref, function() {
+        // use id or data attribute instead here
+        let href = ref.getAttribute('data-footnote-href') || ref.getAttribute('href');
+        try { href = new URL(href).hash; } catch {}
+        const id = href.replace(/^#\/?/, "");
+        const note = window.document.getElementById(id);
+        if (note) {
+          return note.innerHTML;
+        } else {
+          return "";
+        }
+      });
+    }
+    const xrefs = window.document.querySelectorAll('a.quarto-xref');
+    const processXRef = (id, note) => {
+      // Strip column container classes
+      const stripColumnClz = (el) => {
+        el.classList.remove("page-full", "page-columns");
+        if (el.children) {
+          for (const child of el.children) {
+            stripColumnClz(child);
+          }
+        }
+      }
+      stripColumnClz(note)
+      if (id === null || id.startsWith('sec-')) {
+        // Special case sections, only their first couple elements
+        const container = document.createElement("div");
+        if (note.children && note.children.length > 2) {
+          container.appendChild(note.children[0].cloneNode(true));
+          for (let i = 1; i < note.children.length; i++) {
+            const child = note.children[i];
+            if (child.tagName === "P" && child.innerText === "") {
+              continue;
+            } else {
+              container.appendChild(child.cloneNode(true));
+              break;
+            }
+          }
+          if (window.Quarto?.typesetMath) {
+            window.Quarto.typesetMath(container);
+          }
+          return container.innerHTML
+        } else {
+          if (window.Quarto?.typesetMath) {
+            window.Quarto.typesetMath(note);
+          }
+          return note.innerHTML;
+        }
+      } else {
+        // Remove any anchor links if they are present
+        const anchorLink = note.querySelector('a.anchorjs-link');
+        if (anchorLink) {
+          anchorLink.remove();
+        }
+        if (window.Quarto?.typesetMath) {
+          window.Quarto.typesetMath(note);
+        }
+        if (note.classList.contains("callout")) {
+          return note.outerHTML;
+        } else {
+          return note.innerHTML;
+        }
+      }
+    }
+    for (var i=0; i<xrefs.length; i++) {
+      const xref = xrefs[i];
+      tippyHover(xref, undefined, function(instance) {
+        instance.disable();
+        let url = xref.getAttribute('href');
+        let hash = undefined; 
+        if (url.startsWith('#')) {
+          hash = url;
+        } else {
+          try { hash = new URL(url).hash; } catch {}
+        }
+        if (hash) {
+          const id = hash.replace(/^#\/?/, "");
+          const note = window.document.getElementById(id);
+          if (note !== null) {
+            try {
+              const html = processXRef(id, note.cloneNode(true));
+              instance.setContent(html);
+            } finally {
+              instance.enable();
+              instance.show();
+            }
+          } else {
+            // See if we can fetch this
+            fetch(url.split('#')[0])
+            .then(res => res.text())
+            .then(html => {
+              const parser = new DOMParser();
+              const htmlDoc = parser.parseFromString(html, "text/html");
+              const note = htmlDoc.getElementById(id);
+              if (note !== null) {
+                const html = processXRef(id, note);
+                instance.setContent(html);
+              } 
+            }).finally(() => {
+              instance.enable();
+              instance.show();
+            });
+          }
+        } else {
+          // See if we can fetch a full url (with no hash to target)
+          // This is a special case and we should probably do some content thinning / targeting
+          fetch(url)
+          .then(res => res.text())
+          .then(html => {
+            const parser = new DOMParser();
+            const htmlDoc = parser.parseFromString(html, "text/html");
+            const note = htmlDoc.querySelector('main.content');
+            if (note !== null) {
+              // This should only happen for chapter cross references
+              // (since there is no id in the URL)
+              // remove the first header
+              if (note.children.length > 0 && note.children[0].tagName === "HEADER") {
+                note.children[0].remove();
+              }
+              const html = processXRef(null, note);
+              instance.setContent(html);
+            } 
+          }).finally(() => {
+            instance.enable();
+            instance.show();
+          });
+        }
+      }, function(instance) {
+      });
+    }
+        let selectedAnnoteEl;
+        const selectorForAnnotation = ( cell, annotation) => {
+          let cellAttr = 'data-code-cell="' + cell + '"';
+          let lineAttr = 'data-code-annotation="' +  annotation + '"';
+          const selector = 'span[' + cellAttr + '][' + lineAttr + ']';
+          return selector;
+        }
+        const selectCodeLines = (annoteEl) => {
+          const doc = window.document;
+          const targetCell = annoteEl.getAttribute("data-target-cell");
+          const targetAnnotation = annoteEl.getAttribute("data-target-annotation");
+          const annoteSpan = window.document.querySelector(selectorForAnnotation(targetCell, targetAnnotation));
+          const lines = annoteSpan.getAttribute("data-code-lines").split(",");
+          const lineIds = lines.map((line) => {
+            return targetCell + "-" + line;
+          })
+          // Each band is positioned against its own containing block, which is
+          // not the offsetParent of the lines, so place it from client rects.
+          const placeBand = (band, firstEl, lastEl, codeBlock) => {
+            const container = band.offsetParent;
+            if (container === null) {
+              return;
+            }
+            const containerRect = container.getBoundingClientRect();
+            // Reveal.js scales slides with a transform, so convert client
+            // pixels back to the CSS pixels of the container.
+            const scale = containerRect.height / container.offsetHeight || 1;
+            const firstRect = firstEl.getBoundingClientRect();
+            const lastRect = lastEl.getBoundingClientRect();
+            const top = (firstRect.top - containerRect.top) / scale - container.clientTop + container.scrollTop;
+            const height = (lastRect.bottom - firstRect.top) / scale;
+            band.style.top = top - 2 + "px";
+            band.style.height = height + 4 + "px";
+            if (codeBlock) {
+              // Without the copy button wrapper, the containing block is wider
+              // than the code block, so span the code block explicitly.
+              const blockRect = codeBlock.getBoundingClientRect();
+              band.style.left = (blockRect.left - containerRect.left) / scale - container.clientLeft + container.scrollLeft + "px";
+              band.style.width = blockRect.width / scale + "px";
+            }
+          };
+          if (lineIds.length > 0) {
+            const el = window.document.getElementById(lineIds[0]);
+            const lastEl = window.document.getElementById(lineIds[lineIds.length - 1]);
+            const parent = el.parentElement.parentElement;
+            // cook up a div (if necessary) and position it
+            let div = window.document.getElementById("code-annotation-line-highlight");
+            if (div === null) {
+              div = window.document.createElement("div");
+              div.setAttribute("id", "code-annotation-line-highlight");
+              div.style.position = 'absolute';
+              parent.appendChild(div);
+            }
+            placeBand(div, el, lastEl, parent.closest("div.sourceCode") || parent);
+            let gutterDiv = window.document.getElementById("code-annotation-line-highlight-gutter");
+            if (gutterDiv === null) {
+              gutterDiv = window.document.createElement("div");
+              gutterDiv.setAttribute("id", "code-annotation-line-highlight-gutter");
+              gutterDiv.style.position = 'absolute';
+              const codeCell = window.document.getElementById(targetCell);
+              const gutter = codeCell.querySelector('.code-annotation-gutter');
+              gutter.appendChild(gutterDiv);
+            }
+            placeBand(gutterDiv, el, lastEl);
+            selectedAnnoteEl = annoteEl;
+          }
+        };
+        const unselectCodeLines = () => {
+          const elementsIds = ["code-annotation-line-highlight", "code-annotation-line-highlight-gutter"];
+          elementsIds.forEach((elId) => {
+            const div = window.document.getElementById(elId);
+            if (div) {
+              div.remove();
+            }
+          });
+          selectedAnnoteEl = undefined;
+        };
+          // Handle positioning of the toggle
+      window.addEventListener(
+        "resize",
+        throttle(() => {
+          elRect = undefined;
+          if (selectedAnnoteEl) {
+            selectCodeLines(selectedAnnoteEl);
+          }
+        }, 10)
+      );
+      function throttle(fn, ms) {
+      let throttle = false;
+      let timer;
+        return (...args) => {
+          if(!throttle) { // first call gets through
+              fn.apply(this, args);
+              throttle = true;
+          } else { // all the others get throttled
+              if(timer) clearTimeout(timer); // cancel #2
+              timer = setTimeout(() => {
+                fn.apply(this, args);
+                timer = throttle = false;
+              }, ms);
+          }
+        };
+      }
+        // Attach click handler to the DT
+        const annoteDls = window.document.querySelectorAll('dt[data-target-cell]');
+        for (const annoteDlNode of annoteDls) {
+          annoteDlNode.addEventListener('click', (event) => {
+            const clickedEl = event.target;
+            if (clickedEl !== selectedAnnoteEl) {
+              unselectCodeLines();
+              const activeEl = window.document.querySelector('dt[data-target-cell].code-annotation-active');
+              if (activeEl) {
+                activeEl.classList.remove('code-annotation-active');
+              }
+              selectCodeLines(clickedEl);
+              clickedEl.classList.add('code-annotation-active');
+            } else {
+              // Unselect the line
+              unselectCodeLines();
+              clickedEl.classList.remove('code-annotation-active');
+            }
+          });
+        }
+    const findCites = (el) => {
+      const parentEl = el.parentElement;
+      if (parentEl) {
+        const cites = parentEl.dataset.cites;
+        if (cites) {
+          return {
+            el,
+            cites: cites.split(' ')
+          };
+        } else {
+          return findCites(el.parentElement)
+        }
+      } else {
+        return undefined;
+      }
+    };
+    var bibliorefs = window.document.querySelectorAll('a[role="doc-biblioref"]');
+    for (var i=0; i<bibliorefs.length; i++) {
+      const ref = bibliorefs[i];
+      const citeInfo = findCites(ref);
+      if (citeInfo) {
+        tippyHover(citeInfo.el, function() {
+          var popup = window.document.createElement('div');
+          citeInfo.cites.forEach(function(cite) {
+            var citeDiv = window.document.createElement('div');
+            citeDiv.classList.add('hanging-indent');
+            citeDiv.classList.add('csl-entry');
+            var biblioDiv = window.document.getElementById('ref-' + cite);
+            if (biblioDiv) {
+              citeDiv.innerHTML = biblioDiv.innerHTML;
+            }
+            popup.appendChild(citeDiv);
+          });
+          return popup.innerHTML;
+        });
+      }
+    }
+  });
+  </script><script type="application/javascript">
+  window.quartoScrollableRegionsLabels = {"code":"Scrollable code","output":"Scrollable output"};
+  </script>
+</div> <!-- /content -->
+<footer class="footer"><div class="nav-footer">
+    <div class="nav-footer-left">
+<p><span class="faux-block">© 2023 Fernerkundung und Geoinformatik 1.0</span></p>
+</div>   
+    <div class="nav-footer-center">
+<p><span class="faux-block"><a href="https://www.marvinschmitt.com/blog/website-tutorial-quarto/">View the tutorial for this template!</a></span></p>
+</div>
+    <div class="nav-footer-right">
+<p><span class="faux-block"><a href="https://github.com/marvinschmitt/quarto-website-template/">View source on GitHub</a></span></p>
+</div>
+  </div>
+</footer>
+
+
+</body></html>
