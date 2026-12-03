@@ -1,0 +1,795 @@
+---
+title: "Week 8b: Random Forest regression"
+subtitle: "Estimate imperviousness in Berlin from EVI spectral-temporal metrics"
+author: "Remote Sensing and Geoinformatics, FU Berlin"
+lang: en
+format:
+  html:
+    theme: cerulean
+    toc: true
+    toc-depth: 2
+    number-sections: false
+    code-fold: true
+    code-summary: "Show code"
+    code-tools: true
+    embed-resources: true
+    fig-width: 7
+    fig-height: 4.5
+execute:
+  eval: false
+  echo: true
+  warning: false
+  message: false
+---
+
+## Contents
+
+In the classification exercise, a Random Forest assigned one land-cover class to each pixel. Here, we predict a **numerical variable: imperviousness density**, the estimated percentage of artificially sealed surface within a 10 m cell. A value of 70 means approximately 70% sealed surface, not a 70% probability of belonging to a class.
+
+We use the same **6 × 6 km area in western Berlin** and the same 2020 Sentinel-2 products. The **nine EVI spectral-temporal metrics (STMs)** form the main workflow, the **June BAP** is the homework, and combining both is optional. Our reference is a set of **points with imperviousness values from Copernicus Imperviousness Density (IMD) 2021 at 10 m**. The guiding question is: *How well can EVI summaries reproduce this reference, and where does a vegetation-based model struggle?*
+
+- [Data and reference](#data-and-reference)
+- [Review reference data in QGIS](#review-reference-data-in-qgis)
+- [Function reference](#function-reference)
+- [Start the STM regression](#step-1-read-the-stms)
+- [Homework with the June BAP](#homework-regression-with-the-june-bap)
+- [Optional combination](#optional-combine-bap-and-stms)
+- [Submission](#what-to-submit)
+
+## Data and reference
+
+| Role | Dataset | Meaning |
+|---|---|---|
+| Predictors, X (main) | `data/STM_EVI_20200101_20201231.tif` | Nine summaries of the EVI time series in 2020 |
+| Predictors, X (homework) | `data/BAP_20200601_reflectance.tif` | Ten spectral bands of the June 2020 best-available-pixel composite |
+| Response, y | `data/reference/IMD2021_reference_points.gpkg` | Points with imperviousness from Copernicus IMD 2021, 0–100% |
+| Visual context | June BAP, dated orthophotos | Plausibility checks in QGIS |
+
+The STM file contains `EVI_maximum`, `EVI_median`, `EVI_minimum`, `EVI_range`, `EVI_mean`, `EVI_sd`, `EVI_p10`, `EVI_p90` and `EVI_p90_p10`. Do not use the separate `_info.tif` with dates and observation counts as the predictor stack. The BAP contains the bands `BLUE`, `GREEN`, `RED`, `RE1`, `RE2`, `RE3`, `BNIR`, `NIR`, `SWIR1` and `SWIR2`.
+
+The reference points carry the following attributes:
+
+| Attribute | Meaning |
+|---|---|
+| `sample_id` | Unique point number |
+| `imperviousness` | IMD 2021 value of the 10 m cell at this location, 0–100% |
+| `interval` | Response interval (Table 1), used only for sampling and reporting |
+| `split` | `training` or `validation` |
+| `block_id` | 1 km block the point belongs to |
+| `keep` | 1 = use, 0 = rejected during the visual review |
+
+In a regression, the response stays numerical. The **response intervals** in Table 1 were used only to draw a more even training sample and are used to report errors separately; the model never sees them.
+
+**Table 1:** Response intervals and number of reference points. The example surfaces are expectations to check in QGIS, not definitions.
+
+| Interval (%) | Meaning | Example surfaces in this area | Training | Validation |
+|---|---|---|---:|---:|
+| `0` | No sealing in the reference | Forest, lakes, meadows | – | – |
+| `(0,20]` | Low sealing | Parks with paths, large gardens, sports fields | – | – |
+| `(20,40]` | Moderate sealing | Detached houses with gardens, edges of green areas | – | – |
+| `(40,60]` | Intermediate sealing | Mixed residential blocks, mixed pixels at boundaries | – | – |
+| `(60,80]` | High sealing | Dense residential blocks, car parks with trees | – | – |
+| `(80,100]` | Almost fully sealed | Roofs, main roads, squares, rail and industrial areas | – | – |
+| **Total** | | | – | – |
+
+**Hint:** Interval boundaries are explicit: 20 belongs to `(0,20]`, while 20.1 belongs to `(20,40]`. A 10 m cell on a building edge can legitimately have an intermediate value.
+
+::: {.callout-note}
+**How were the reference points prepared?**
+
+Points were placed at randomly selected STM cell centres with complete EVI metrics. Each point received the IMD 2021 value of the 10 m cell containing it; the IMD raster was not resampled. Because the two grids can have different origins, this is a **cell-centre matching approximation**.
+
+Training and validation points are **spatially separated**. The study area was divided into **1 km blocks**; about one quarter of the blocks were assigned to validation. Points within **100 m of a block edge** were removed, so training and validation points are at least about 200 m apart. Within the training blocks, at most **200 points per interval** were drawn, so that unsealed and fully sealed pixels do not dominate. Validation points are a random, **unbalanced** subset of the validation blocks. These are transparent teaching settings, not a tested independence distance.
+
+IMD is itself a satellite-derived estimate, partly based on Sentinel-2, not a field measurement. Our evaluation therefore measures **agreement with this product**. The predictors describe **2020**, the reference **2021**; we assume broadly stable sealing over this interval. The output is an **estimate from 2020 predictors calibrated against 2021 IMD**.
+:::
+
+::: {.callout-important}
+**Set up the project before running the code**
+
+Download the data from the FU box. All required files are in `data` and `data/reference` The code uses relative paths, so the working directory must be the project folder. Only two packages are needed: `terra` and `randomForest`.
+
+:::
+
+## Review reference data in QGIS
+
+Before modelling, look at the response you want to predict. A model can only be as meaningful as its reference.
+
+1. Open QGIS and add the STM, the June BAP via **Layer ▸ Add Layer ▸ Add Raster Layer** and `IMD2021_reference_points.gpkg` via **Layer ▸ Add Layer ▸ Add Vector Layer**.
+2. Style the points under **Properties ▸ Symbology** as **Graduated** on `imperviousness`, with a sequential colour ramp and fixed class breaks **0, 20, 40, 60, 80, 100**. Use **Categorized** on `split` to see the training and validation blocks.
+3. Display the BAP as a true-colour composite (**Multiband color**: Red = band 3, Green = band 2, Blue = band 1). If available, add a dated orthophoto as additional context.
+4. Use the **Identify Features** tool (**View ▸ Identify Features**) to check points in each interval: a roof, a main road, an inner courtyard, a park, a forest and a lake.
+
+Record **two plausible points and one questionable point** (`sample_id`, `imperviousness`, what you see in the image and your judgement). Do not edit the file: `keep` has already been set, and changing it would make results incomparable between groups. Visual interpretation can assess plausibility, but it cannot certify an exact percentage. Note whether the questionable case could be explained by mixed pixels, shadows or a change between 2020 and 2021.
+
+## Function reference
+
+| Function | Purpose |
+|---|---|
+| `rast()`, `vect()`, `c()` | Read rasters and vector data, stack layers |
+| `ifel()` | Convert invalid values to missing data |
+| `project()` | Transform the points into the raster CRS |
+| `extract()` | Retrieve predictor values at the reference points |
+| `crds()` | Get point coordinates |
+| `compareGeom()` | Check that two rasters share the same grid |
+| `randomForest()` | Fit a regression when the response is numerical |
+| `predict()`, `terra::predict()` | Predict a table or an entire raster |
+| `mean()`, `sqrt()`, `abs()` | Calculate error statistics |
+| `boxplot()`, `plot()` | Inspect relationships and residuals |
+| `writeRaster()`, `writeVector()` | Export maps and points for QGIS |
+
+## Step 1: Read the STMs
+
+We keep the code close to the classification workflow. The predictor object is again called `predictors`; this time it contains the nine EVI metrics.
+
+```{r}
+#| label: setup
+# install.packages(c("terra", "randomForest"))  # Run once if needed.
+library(terra)
+library(randomForest)
+
+# Input files.
+stm_file <- "data/STM_EVI_20200101_20201231.tif"
+reference_file <- "data/reference/IMD2021_reference_points.gpkg"
+
+# All outputs of the main workflow go into one folder.
+out_dir <- "output/Regression_STM"
+dir.create(out_dir, recursive = TRUE, showWarnings = FALSE)
+
+if (!file.exists(stm_file)) stop("The STM file is missing: check stm_file.")
+stm <- rast(stm_file)
+
+# The nine metrics we expect, in a fixed order.
+metric_names <- paste0("EVI_", c("maximum", "median", "minimum", "range",
+                                "mean", "sd", "p10", "p90", "p90_p10"))
+if (nlyr(stm) != 9 || !all(metric_names %in% names(stm))) {
+  stop("Expected the nine named EVI metrics; check names(stm) and the input file.")
+}
+
+# Select the metrics and set non-finite values (e.g. Inf, NaN) to NA.
+predictors <- stm[[metric_names]]
+predictors <- ifel(is.finite(predictors), predictors, NA)
+names(predictors) <- metric_names
+predictor_names <- names(predictors)
+print(predictors)
+plot(predictors[[c("EVI_median", "EVI_p90", "EVI_p90_p10")]], range=c(0,1))
+
+# Interval labels (Table 1) and one colour ramp for all imperviousness maps.
+interval_levels <- c("0", "(0,20]", "(20,40]", "(40,60]", "(60,80]", "(80,100]")
+sealing_colours <- colorRampPalette(c("#fff7ec", "#fdbb84", "#e34a33", "#7f0000"))(100)
+```
+
+## Step 2: Read the reference points
+
+We load the points, transform them into the CRS of the STMs and keep only points with `keep == 1`. In fact we could examine all training data and set the attribute `keep` to 0 if the imperviousness value is questionable. But we skip this for the exercise. The `interval` attribute is converted into an ordered factor so that tables and plots follow Table 1.
+
+```{r}
+#| label: read-reference
+
+# Check whether the reference file exists and stop the script if it is missing.
+if (!file.exists(reference_file)) stop("The reference points are missing: check reference_file.")
+
+# Read the reference points and their associated attributes as a SpatVector.
+ref_points <- vect(reference_file)
+
+# Define the attributes required for model training and validation:
+# sample_id:       unique identifier of each reference point
+# imperviousness:  reference imperviousness in percent (response variable)
+# interval:        imperviousness interval used for stratified sampling
+# split:           assignment to the training or validation dataset
+# block_id:        identifier of the spatial sampling block
+# keep:            indicator of whether a reference point has been accepted
+required <- c("sample_id", "imperviousness", "interval", "split", "block_id", "keep")
+
+# Identify missing attributes and stop the script if any are missing.
+missing_fields <- setdiff(required, names(ref_points))
+if (length(missing_fields) > 0) {
+  stop("Missing attributes in the reference file: ", paste(missing_fields, collapse = ", "))
+}
+
+# Transform the reference points to the coordinate reference system (CRS)
+# of the predictor raster to ensure spatial alignment.
+ref_points <- project(ref_points, crs(predictors))
+
+# Retain only reference points that have been accepted during quality control.
+ref_points <- ref_points[ref_points$keep == 1, ]
+
+# Convert the imperviousness intervals to a factor.
+# Use predefined levels to ensure a consistent order in tables and plots.
+ref_points$interval <- factor(ref_points$interval, levels = interval_levels)
+
+# Check whether the response variable is numeric and whether all values
+# are within the physically meaningful range of 0 to 100 percent.
+# Unlike in classification, the response variable remains numeric.
+stopifnot(is.numeric(ref_points$imperviousness),
+          all(ref_points$imperviousness >= 0 & ref_points$imperviousness <= 100))
+
+# Summarise the number of reference points per imperviousness interval
+# separately for the training and validation datasets.
+# Compare the resulting sample distribution with Table 1.
+print(table(ref_points$interval, ref_points$split))
+
+# Display the median EVI as a grayscale background to assess
+# the spatial distribution of the reference points.
+plot(predictors[["EVI_median"]], col = grey.colors(50),
+     main = "Reference points: IMD 2021 imperviousness (%)")
+
+# Assign a colour to each point according to its reference imperviousness.
+# Round values up to the next integer and ensure a minimum colour index of 1.
+point_colours <- sealing_colours[pmax(1, ceiling(ref_points$imperviousness))]
+
+# Overlay the reference points using different symbols:
+# circles (pch = 16) for training points and
+# triangles (pch = 17) for validation points.
+# Point colours represent the reference imperviousness values.
+points(ref_points, pch = ifelse(ref_points$split == "training", 16, 17),
+       cex = 0.5, col = point_colours)
+
+# Add a legend explaining the symbols of the two datasets.
+legend("topright", legend = c("Training", "Validation"), pch = c(16, 17),
+       bg = "white", cex = 0.8)
+
+# Visualise the distribution of the response variable in the training dataset
+# using histogram intervals of 10 percentage points.
+# This helps to assess whether the full range of imperviousness values
+# is sufficiently represented in the training data.
+hist(ref_points$imperviousness[ref_points$split == "training"],
+     breaks = seq(0, 100, 10), xlab = "Reference imperviousness (%)",
+     main = "Training points: reference distribution")
+```
+
+**Discuss:** 
+1. Are all intervals sufficiently represented in both subsets? Which intervals are thin? 
+2. Are the validation blocks well distributed, or do they cover only one type of environment? 
+3. Why is the training sample balanced across intervals, while the validation sample is not? 
+
+
+## Step 3: Extract predictor values
+
+Each reference point lies at the centre of an STM cell. We read the nine metrics at each point and combine them with the attributes into one sample table. Each row contains one location, nine predictors and one numerical reference value.
+
+```{r}
+#| label: extract-values
+
+# Extract the values of all nine EVI spectral-temporal metrics
+# at the locations of the reference points.
+# Each reference point is assigned the predictor values of its corresponding pixel.
+# ID = FALSE omits the additional point ID column.
+predictor_values <- extract(predictors, ref_points, ID = FALSE)
+
+# Combine the reference attributes, spatial coordinates and extracted
+# predictor values into a single data frame.
+# Each row represents one reference point, including its response variable
+# (imperviousness) and the nine predictor variables (EVI metrics).
+samples <- cbind(as.data.frame(ref_points), crds(ref_points), predictor_values)
+
+# Identify reference points with complete predictor values.
+# Points with missing values (NA) in at least one predictor
+# are excluded from model training and validation.
+complete <- complete.cases(samples[, predictor_names])
+
+# Report the total number of reference points and the number of points
+# with complete predictor information before removing incomplete samples.
+cat("Reference points:", nrow(samples), "| with complete predictors:", sum(complete), "\n")
+
+# Retain only reference points with complete predictor values.
+samples <- samples[complete, ]
+
+# Separate the reference points into training and validation datasets
+# using the predefined assignment stored in the split attribute.
+# Training data are used to fit the Random Forest regression model.
+# Validation data are used to independently assess model performance.
+training <- samples[samples$split == "training", ]
+validation <- samples[samples$split == "validation", ]
+
+# Check that no spatial sampling block occurs in both datasets.
+# The block-based separation reduces the risk of spatial autocorrelation
+# leading to overly optimistic estimates of model performance.
+stopifnot(length(intersect(training$block_id, validation$block_id)) == 0)
+
+# Check whether sufficient reference points remain in both datasets
+# after removing samples with missing predictor values.
+if (nrow(training) < 100 || nrow(validation) < 100) {
+  stop("Too few training/validation points; check the reference file and the STM.")
+}
+
+# Summarise the remaining number of reference points per imperviousness
+# interval and dataset to identify potential changes in sample distribution.
+print(table(samples$interval, samples$split))
+
+# Inspect the first six rows of the training dataset using selected variables:
+# the sample identifier, the response variable, the sampling interval
+# and two of the nine predictor variables.
+head(training[, c("sample_id", "imperviousness", "interval", "EVI_median", "EVI_p90")])
+```
+
+**Discuss:** 
+1. The table combines predictors from 2020 and a response from 2021. Which kinds of locations could be affected by this mismatch?
+
+### Inspect the EVI–imperviousness relationship
+
+In the classification exercise, mean spectral profiles showed how well classes might separate. In a regression, we look at how the predictors change along the response. The boxplots show selected metrics per interval for the training points.
+
+```{r}
+#| label: inspect-relationship
+
+# Select four EVI metrics to explore their relationship with imperviousness
+# before training the Random Forest regression model.
+inspect_metrics <- c("EVI_median", "EVI_p90", "EVI_minimum", "EVI_p90_p10")
+
+# Arrange four plots in a 2 x 2 layout and adjust the plot margins.
+# Store the original graphical settings to restore them afterwards.
+old_par <- par(mfrow = c(2, 2), mar = c(4.5, 4.5, 2.5, 1))
+
+# Create a boxplot for each selected EVI metric.
+# Group the training points by their reference imperviousness interval.
+# This allows us to compare the distribution of each predictor
+# along the imperviousness gradient.
+for (m in inspect_metrics) {
+  boxplot(training[[m]] ~ droplevels(training$interval),
+          xlab = "Reference imperviousness (%)", ylab = m, main = m,
+          col = "#9ECAE1", outline = FALSE, las = 2, cex.axis = 0.8)
+}
+
+# Restore the original graphical settings.
+par(old_par)
+
+# Create a scatterplot to explore the relationship between
+# one predictor (median EVI) and the continuous response variable
+# (reference imperviousness).
+# Each point represents one training sample.
+# Semi-transparent symbols reduce overplotting and help identify
+# areas with a high density of observations.
+plot(training$EVI_median, training$imperviousness, pch = 16, cex = 0.5,
+     col = adjustcolor("#1565C0", alpha.f = 0.3),
+     xlab = "EVI median 2020", ylab = "Reference imperviousness 2021 (%)",
+     main = "One predictor against the response")
+```
+
+**Discuss:** 
+1. Which metrics change most clearly from 0% to 100% sealing? Is the relationship roughly linear? 2. In which intervals do the boxes overlap strongly? Which intervals will therefore be hard to predict? 
+3. A lake and a car park both have a low EVI median. Can any of the metrics distinguish them, or will the model confuse them? 
+4. Why might bare soil, a construction site or a dry meadow resemble a sealed surface in these metrics?
+5. Why might combining multiple EVI metrics improve the prediction?
+
+## Step 4: Train the Random Forest regression
+
+The main change from classification is the response: **`training$imperviousness` remains numerical**. Do not convert it to a factor. Each regression tree predicts the mean response of the training samples in its terminal node; the forest averages the predictions of all trees. Splits reduce squared error instead of class impurity.
+
+We wrap the call in a small function, because the homework fits the same model with other predictors.
+
+```{r}
+#| label: fit-regression
+
+# Ensure that the response variable is numeric.
+# A numeric response tells randomForest to perform regression
+# rather than classification.
+stopifnot(is.numeric(training$imperviousness))
+
+# Define a reusable function for training a Random Forest regression model.
+# data:          data frame containing the training samples
+# predictor_set: names of the predictor variables to be used
+# seed:          random seed to ensure reproducibility
+fit_rf <- function(data, predictor_set, seed = 2023) {
+
+  set.seed(seed)
+
+  # x: predictor variables (selected EVI metrics).
+  # y: response variable (reference imperviousness in percent).
+  # drop = FALSE ensures that x remains a data frame,
+  # even if only one predictor is selected.
+  randomForest(x = data[, predictor_set, drop = FALSE],
+               y = data$imperviousness,
+
+               # Number of regression trees in the forest.
+               ntree = 500,
+
+               # Number of randomly selected predictors considered
+               # at each split of a tree.
+               # For regression, the default is one third of all predictors.
+               # With nine EVI metrics, three predictors are considered.
+               mtry = max(1, floor(length(predictor_set) / 3)),
+
+               # Minimum terminal node size parameter.
+               # Larger values generally result in less complex trees.
+               nodesize = 5,
+
+               # Calculate permutation-based variable importance to assess
+               # the contribution of individual predictors to model performance.
+               importance = TRUE)
+}
+
+# Train the Random Forest regression model using all nine EVI metrics.
+rf <- fit_rf(training, predictor_names)
+
+# Display a summary of the trained model, including the number of trees,
+# the number of predictors considered at each split, the final
+# out-of-bag mean squared error and the percentage of variance explained.
+print(rf)
+
+# Visualise the development of the out-of-bag (OOB) mean squared error
+# as the number of trees increases.
+# OOB predictions are based on trees for which the respective
+# training sample was not included in the bootstrap sample.
+# The plot helps assess whether the error stabilises and whether
+# the selected number of trees is sufficient.
+plot(rf, main = "Out-of-bag mean squared error")
+
+# Calculate the final out-of-bag root mean squared error (RMSE).
+# rf$mse contains the OOB mean squared error for each number of trees.
+# tail(..., 1) selects the error after all 500 trees have been grown.
+# Taking the square root converts the MSE back to the original unit
+# of the response variable (percentage points).
+oob_rmse <- sqrt(tail(rf$mse, 1))
+
+# Display the final OOB RMSE in percentage points.
+print(data.frame(OOB_RMSE_percentage_points = oob_rmse))
+```
+**Discuss:**
+1. How many predictors are considered at each split? Are these always the same predictors?
+2. How does the out-of-bag error change with an increasing number of trees?
+3. Would a smaller number of trees have been sufficient?
+4. How would you interpret an OOB RMSE of 15 percentage points?
+5. Why do we still need a separate spatial validation dataset if Random Forest already provides an OOB error estimate?
+
+`print(rf)` reports the mean of squared residuals and the "% Var explained", both from out-of-bag (OOB) predictions. The OOB statistic uses the samples left out of each tree's bootstrap sample. It does **not** hold out whole spatial blocks, so neighbouring training points can still inform each other. Use the spatial validation in Step 5 for the main evaluation.
+
+```{r}
+#| label: importance
+
+# Visualise the permutation importance of the nine EVI metrics.
+# Permutation importance measures how much the out-of-bag prediction error
+# increases when the values of an individual predictor are randomly shuffled.
+# Shuffling breaks the relationship between the predictor and the response.
+# A larger increase in prediction error indicates higher variable importance.
+# type = 1 selects permutation importance rather than node impurity importance.
+varImpPlot(rf, type = 1, main = "Permutation importance: EVI metrics")
+
+# Create a data frame containing the predictor names and their
+# corresponding permutation importance scores.
+# By default, randomForest reports scaled permutation importance scores.
+importance_table <- data.frame(predictor = rownames(importance(rf, type = 1)),
+                               importance(rf, type = 1), row.names = NULL)
+
+# Export the variable importance scores as a CSV file
+# for further analysis, comparison and documentation.
+write.csv(importance_table, file.path(out_dir, "variable_importance.csv"),
+          row.names = FALSE)
+```
+
+The nine metrics are strongly correlated (e.g. mean and median). Correlated metrics can share importance, and a high importance does not demonstrate a causal relationship.
+
+**Discuss:** 
+1.  Which metrics are most important? Is this consistent with the boxplots from Step 3?
+
+## Step 5: Assess the regression
+
+The validation points were not used for training. An error value on its own says little: is an MAE of 12 percentage points good or bad? We therefore compare the model with two **baselines**, the simplest possible "models" that ignore the satellite data and always predict the same number:
+
+- **Training mean:** always predict the mean imperviousness of the training points. This uses only information the model also had.
+- **Always 0%:** always predict "unsealed". Zero is the most common value in a study area dominated by forest; this can be known without looking at the validation data.
+
+If the Random Forest is hardly better than these baselines, the EVI metrics contributed little. If it is clearly better, the predictors contain real information about sealing. The two baselines can differ strongly. Because the training sample was balanced across intervals, the training mean is high (roughly 40–50%) and therefore a poor guess for the many unsealed validation points. It is easy to beat. "Always 0%" is a much stricter benchmark here, because most validation points are indeed 0.
+
+```{r}
+#| label: evaluate-regression
+validation$predicted <- as.numeric(predict(rf,
+                         newdata = validation[, predictor_names, drop = FALSE]))
+# Positive residual = overestimation.
+validation$residual <- validation$predicted - validation$imperviousness
+
+# MAE, RMSE, bias and R2 for one set of reference and predicted values.
+regression_metrics <- function(reference, predicted) {
+  error <- predicted - reference
+  tss <- sum((reference - mean(reference))^2)
+  data.frame(n = length(reference),
+             MAE_pp = mean(abs(error)),
+             RMSE_pp = sqrt(mean(error^2)),
+             bias_pp = mean(error))
+}
+# Constant predictions for the two baselines.
+baseline_mean <- rep(mean(training$imperviousness), nrow(validation))
+baseline_zero <- rep(0, nrow(validation))
+
+metrics <- rbind(
+  cbind(model = "STM Random Forest",
+        regression_metrics(validation$imperviousness, validation$predicted)),
+  cbind(model = "Baseline: training mean",
+        regression_metrics(validation$imperviousness, baseline_mean)),
+  cbind(model = "Baseline: always 0%",
+        regression_metrics(validation$imperviousness, baseline_zero))
+)
+# R2 is itself a comparison with a constant guess (the validation mean),
+# so it is not reported for the baselines.
+
+print(metrics)
+write.csv(metrics, file.path(out_dir, "regression_metrics.csv"), row.names = FALSE)
+write.csv(validation, file.path(out_dir, "validation_predictions.csv"), row.names = FALSE)
+
+# Errors separately for each reference interval.
+interval_metrics <- do.call(rbind, lapply(
+  split(validation, validation$interval, drop = TRUE), function(d) {
+    cbind(interval = as.character(d$interval[1]),
+          regression_metrics(d$imperviousness, d$predicted))
+  }))
+rownames(interval_metrics) <- NULL
+print(interval_metrics)
+write.csv(interval_metrics, file.path(out_dir, "errors_by_interval.csv"), row.names = FALSE)
+```
+
+| Statistic | Interpretation |
+|---|---|
+| MAE | Mean absolute deviation, in **percentage points (pp)** |
+| RMSE | Root mean squared deviation in pp; large errors receive more weight |
+| Bias | Mean of prediction minus reference; positive means overestimation |
+
+
+::: {.callout-important}
+**What do these numbers mean?**
+
+ **Units:** Errors are given in **percentage points (pp)**. If the reference is 40% and the model predicts 52%, the error is 12 pp. This is not a "12% error", which would be 12% of 40, i.e. 4.8.
+- **What is compared:** All scores describe agreement with the IMD 2021 product at our validation points. They do not tell you the true sealing in 2020, and they do not apply to all of Berlin.
+- **Overall vs. interval scores:** Intervals have very different numbers of points (e.g. 1,000 at 0% but only 30 above 80%). Report the overall score calculated from all points. Do not average the six interval scores, because that gives 30 points the same weight as 1,000.
+:::
+
+```{r}
+#| label: diagnostic-plots
+
+# Define a reusable function to create two diagnostic plots
+# for evaluating the regression model.
+plot_diagnostics <- function(reference, predicted, title = "Spatial validation") {
+
+  # Arrange two plots side by side and adjust the plot margins.
+  # Store the original graphical settings.
+  old_par <- par(mfrow = c(1, 2), mar = c(4.5, 4.5, 3, 1))
+
+  # Automatically restore the original graphical settings
+  # when the function finishes.
+  on.exit(par(old_par))
+
+  # Left plot: compare predicted and reference imperviousness values.
+  # Each point represents one validation sample.
+  # Both axes cover the full range of imperviousness (0-100%).
+  # asp = 1 ensures equal scaling of both axes.
+  # Semi-transparent symbols help identify overlapping observations.
+  plot(reference, predicted, xlim = c(0, 100), ylim = c(0, 100), pch = 16,
+       col = adjustcolor("#1565C0", alpha.f = 0.3),
+       xlab = "Reference IMD 2021 (%)", ylab = "Predicted imperviousness (%)",
+       main = title, asp = 1)
+
+  # Add the 1:1 reference line representing perfect predictions.
+  # Points above the line indicate overestimation,
+  # while points below the line indicate underestimation.
+  abline(0, 1, col = "#D94801", lwd = 2)
+
+  # Right plot: visualise prediction residuals against reference values.
+  # This plot helps identify systematic errors along the imperviousness
+  # gradient and changes in the magnitude of prediction errors.
+  # Positive residuals indicate overestimation.
+  # Negative residuals indicate underestimation.
+  plot(reference, predicted - reference, xlim = c(0, 100), ylim = c(-100, 100),
+       pch = 16, col = adjustcolor("#1565C0", alpha.f = 0.3),
+       xlab = "Reference IMD 2021 (%)", ylab = "Prediction - reference (pp)",
+       main = "Residuals")
+
+  # Add a horizontal line at zero, representing error-free predictions.
+  abline(h = 0, col = "#D94801", lwd = 2)
+}
+
+# Display the diagnostic plots for the spatial validation dataset.
+plot_diagnostics(validation$imperviousness, validation$predicted)
+
+# Open a PNG graphics device to export the diagnostic plots.
+# Specify the image dimensions in pixels and the resolution in dpi.
+png(file.path(out_dir, "validation_diagnostics.png"),
+    width = 1500, height = 700, res = 150)
+
+# Generate the same diagnostic plots in the output file.
+plot_diagnostics(validation$imperviousness, validation$predicted)
+
+# Close the graphics device and finalise the PNG file.
+dev.off()
+
+# Convert the validation data frame into a spatial point dataset.
+# Use the x and y coordinates and assign the CRS of the predictor raster.
+# Each point retains its reference value, prediction, residual
+# and other attributes.
+validation_points <- vect(validation, geom = c("x", "y"), crs = crs(predictors))
+
+# Export the validation points as a GeoPackage for further analysis in QGIS.
+# Mapping the residuals allows us to investigate the spatial distribution
+# of prediction errors and identify areas of systematic over- or underestimation.
+writeVector(validation_points, file.path(out_dir, "validation_residuals.gpkg"),
+            overwrite = TRUE)
+```
+
+Points on the 1:1 line agree with the reference; points above it are overestimated. In QGIS, display `validation_residuals.gpkg` with **Graduated** symbology on `residual` and a diverging colour ramp centred on zero (e.g. −50 to +50). Check whether large deviations cluster in particular environments.
+
+**Discuss:** 1. How much better than the training-mean baseline is the model, in MAE and RMSE? 2. In which interval is the error largest? How many validation points does this interval contain? 3. Look at the bias per interval: are low values overestimated and high values underestimated? Why is this typical for a model that averages training responses? 4. How does the spatial validation RMSE compare with the OOB RMSE from Step 4? Explain the difference. 5. Where do large residuals cluster in QGIS (water, sports grounds, rail tracks, tree-lined streets, building edges)? 6. Would the June BAP, alone or with the STMs, likely improve the estimates? For which surfaces?
+
+## Step 6: Create the imperviousness map
+
+Apply the model to the same nine STM layers. Missing predictor values remain gaps. A regression forest averages training responses, so predictions stay within the observed training range; it cannot extrapolate.
+
+```{r}
+#| label: predict-map
+
+# Apply the trained Random Forest regression model to the entire predictor raster.
+# For each pixel, the nine EVI spectral-temporal metrics are used to predict
+# the corresponding imperviousness value in percent.
+# na.rm = TRUE excludes pixels with missing predictor values from prediction.
+imperviousness_prediction <- terra::predict(predictors, rf, na.rm = TRUE)
+
+# Assign a descriptive name to the resulting raster layer.
+names(imperviousness_prediction) <- "predicted_imperviousness_percent"
+
+# Visualise the predicted imperviousness using the predefined colour palette.
+# Use a fixed display range of 0-100% to ensure consistent visualisation
+# and facilitate comparison with the reference imperviousness data.
+plot(imperviousness_prediction, col = sealing_colours, range = c(0, 100),
+     main = "STM 2020 estimate calibrated to IMD 2021 (%)")
+
+# Export the predicted imperviousness map as a GeoTIFF.
+# FLT4S stores continuous floating-point values rather than integers.
+# LZW applies lossless compression to reduce the file size.
+writeRaster(imperviousness_prediction,
+            file.path(out_dir, "imperviousness_STM2020_IMD2021.tif"),
+            overwrite = TRUE, datatype = "FLT4S", gdal = "COMPRESS=LZW")
+
+# Save the trained Random Forest model as an R object.
+# The model can later be reloaded using readRDS() without retraining it,
+# for example to make predictions for another suitable predictor dataset.
+saveRDS(rf, file.path(out_dir, "random_forest_regression.rds"))
+
+# Store the main workflow settings and model parameters for reproducibility.
+settings <- list(
+
+  # Input datasets and their temporal reference.
+  stm_file = stm_file,
+  reference_file = reference_file,
+  predictor_year = 2020,
+  reference_year = 2021,
+
+  # Names of the predictor variables used for model training.
+  predictor_names = predictor_names,
+
+  # Random Forest model parameters.
+  ntree = 500,
+  mtry = rf$mtry,
+  nodesize = 5,
+
+  # Number of training and validation samples.
+  n_training = nrow(training),
+  n_validation = nrow(validation),
+
+  # Minimum and maximum response values represented in the training data.
+  training_response_range = range(training$imperviousness),
+
+  # Random seed used for reproducible model training.
+  seed_forest = 2023
+)
+
+# Save the settings in a text file that can be read back into R using dget().
+dput(settings, file.path(out_dir, "settings.txt"))
+
+# Record information about the R environment, including the R version,
+# operating system and package versions.
+# This information helps reproduce the analysis at a later stage.
+capture.output(sessionInfo(), file = file.path(out_dir, "sessionInfo.txt"))
+```
+
+Add the prediction to QGIS and use **Singleband pseudocolor** with the same colour ramp and fixed **0–100** limits. Display the reference points on top, styled by `imperviousness` with the same colours, and compare at the same scale.
+
+The map covers all cells with complete predictors, including training blocks and areas without reference points. Only the validation points provide the reported evaluation. Values between 0 and 100 are not a guarantee of accurate predictions.
+
+**Discuss:** 
+1. Does the map reproduce the main structures you expect (road network, building blocks, parks)?
+2. Where does the map look smoother or noisier than expected? 
+3. Are there areas where the prediction never reaches 0% or 100%, although reference points nearby do?
+
+### Optional: How strongly do the trees agree?
+
+In the classification, the share of trees voting for the winning class showed how certain the forest was. In a regression, each of the 500 trees predicts a number. The **standard deviation across trees** shows how much they disagree for each pixel.
+
+```{r}
+#| label: tree-agreement
+
+# Define a function that returns two values for each pixel:
+# forest_mean: mean prediction across all 500 regression trees.
+# tree_sd: standard deviation of the individual tree predictions.
+# The standard deviation describes the degree of agreement among the trees.
+tree_summary <- function(model, data, ...) {
+
+  # Obtain both the aggregated Random Forest prediction
+  # and the predictions of all individual trees.
+  p <- predict(model, data, predict.all = TRUE)
+
+  # Calculate the standard deviation across the individual tree predictions
+  # for each observation (pixel).
+  # apply(..., 1, sd) calculates the standard deviation across each row.
+  data.frame(forest_mean = p$aggregate,
+             tree_sd = apply(p$individual, 1, sd))
+}
+
+# Apply the function to the entire predictor raster.
+# Unlike the previous prediction, this produces two output layers.
+# This operation can be computationally expensive because
+# the individual predictions of all 500 trees are required for each pixel.
+tree_agreement <- terra::predict(predictors, rf, fun = tree_summary, na.rm = TRUE)
+
+# Assign descriptive names to the two output layers.
+names(tree_agreement) <- c("forest_mean", "tree_sd")
+
+# Visualise the spatial variation in the standard deviation of tree predictions.
+# Low values indicate strong agreement among the individual trees.
+# High values indicate greater disagreement among the trees.
+# The standard deviation is expressed in percentage points.
+plot(tree_agreement[["tree_sd"]], col = hcl.colors(50, "viridis"),
+     main = "Standard deviation of tree predictions (pp)")
+
+# Export the standard deviation layer as a floating-point GeoTIFF.
+writeRaster(tree_agreement[["tree_sd"]], file.path(out_dir, "tree_sd.tif"),
+            overwrite = TRUE, datatype = "FLT4S", gdal = "COMPRESS=LZW")
+
+```
+
+**Discuss**:
+1. Where do the results of the decisions trees show high standard deviations, where low?
+
+## Homework: regression with the June BAP
+
+**Required:** Repeat Steps 3–6 with the **ten bands of the June BAP** as predictors. Use exactly the **same reference points** and the same split, so that the two models are comparable. Save the results in a separate output folder.
+
+```{r}
+#| label: homework-bap
+bap <- rast("data/BAP_20200601_reflectance.tif")
+bap <- ifel(is.finite(bap), bap, NA)
+bap_names <- names(bap)
+
+bap_dir <- "output/Regression_BAP"
+dir.create(bap_dir, recursive = TRUE, showWarnings = FALSE)
+
+### Now it's your turn ....
+```
+
+1.Open both maps in QGIS with identical styling.
+2. For which intervals does the BAP model improve or worsen the estimates? Judge by the interval-specific results, not only by the overall score.
+3. Where do the STM and BAP maps disagree? Show one example at the same location and scale and suggest an explanation (e.g. shadows, bare soil in June, tree crowns above streets).
+4. How does the information differ between one multiband snapshot and nine EVI summaries of a full year? A smoother map is not automatically a more accurate one.
+
+## Optional: combine BAP and STMs
+
+Stack the ten BAP bands and the nine STMs into one raster with 19 layers. Keep the reference points, the split and the model settings unchanged, so that the combined model can be compared with the two previous ones.
+
+```{r}
+#| label: optional-combined
+combined_dir <- "output/Regression_combined"
+dir.create(combined_dir, recursive = TRUE, showWarnings = FALSE)
+
+# Both rasters must share the same grid (CRS, extent, resolution, alignment).
+compareGeom(bap, predictors, stopOnError = TRUE)
+# c() appends layers; it does not average values or change the resolution.
+combined <- c(bap, predictors)
+combined_names <- names(combined)
+stopifnot(nlyr(combined) == 19)
+
+# Now it's your turn.
+```
+
+
+## What to submit
+
+1. **Reference review:** Two plausible and one questionable reference point from the QGIS review, each with `sample_id`, IMD value, a short description of what you see and your judgement.
+2. **Short report on STM versus BAP:** Briefly describe the workflow of the regression. Report MAE, RMSE, bias and R² for both models and the baseline, include both validation scatterplots, and discuss one interval where the models perform poorly, with its sample size. Compare OOB and spatial validation.
+3. **One simple QGIS map:** predicted imperviousness with a continuous legend in %, scale bar, title and data sources, e.g. *Imperviousness estimate from 2020 EVI-STMs, calibrated against Copernicus IMD 2021*. Briefly discuss two locations with contrasting results, supported by the reference and the residual points. A complex layout is not required.
+
+**Optional:** Evaluate the combined model against both single models and discuss whether the additional predictors justify the more complex input.
+
+## Sources
+
+- [Copernicus Land Monitoring Service: Imperviousness Density 2021](https://land.copernicus.eu/en/products/high-resolution-layer-imperviousness/imperviousness-density-2021), including the Product User Manual and ATBD. IMD 2021 (10 m): [DOI 10.2909/34ef6334-d432-4041-a3da-67e156d6501d](https://doi.org/10.2909/34ef6334-d432-4041-a3da-67e156d6501d).
+- [terra: value extraction](https://rspatial.github.io/terra/reference/extract.html), [coordinate transformation](https://rspatial.github.io/terra/reference/project.html) and [raster prediction](https://rspatial.github.io/terra/reference/predict.html).
+- [randomForest: package documentation](https://cran.r-project.org/web/packages/randomForest/randomForest.pdf).
+- [QGIS User Guide](https://docs.qgis.org/latest/en/docs/user_manual/).
+
+Predictors: Sentinel-2 EVI-STM and June BAP for 2020, prepared in the course. Reference: point sample derived from European Union, Copernicus Land Monitoring Service, IMD 2021; include the DOI and the product version in submissions. Derived teaching outputs are not official Copernicus products. Product information checked on 29 November 2026.
