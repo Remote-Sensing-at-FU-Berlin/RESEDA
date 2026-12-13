@@ -1,0 +1,213 @@
+---
+title: "Week 10 and 11: Introduction to lidar data"
+subtitle: "From point clouds to terrain, canopy height and single trees"
+author: "Remote Sensing and Geoinformatics | Freie Universität Berlin"
+
+lang: en
+
+execute:
+  eval: false
+  echo: true
+
+format:
+  html:
+    fig-format: svg
+    fig-height: 4
+    fig-width: 6
+    number-sections: false
+    toc: true
+    toc-depth: 3
+    toc-location: right
+    code-fold: true
+    code-summary: "Show code"
+    code-tools:
+      source: false
+      toggle: true
+---
+
+## Introduction
+
+**Guiding question:** What can lidar tell us about a forest that an optical image cannot, and how do you find your way into a type of data and a tool you have not used before?
+
+So far, we have worked with Sentinel-2 images: rasters of reflectance values that describe the spectral properties of the surface. This week, we turn to **lidar** (also LIDAR, LiDAR) data, which describe the **three-dimensional structure** of the surface. We use the R package `lidR`, which is dedicated to analysing these data.
+
+| Sentinel-2 so far | Lidar this week |
+|:---|:---|
+| Passive sensor: measures reflected sunlight | Active sensor: emits laser pulses and measures their return |
+| Raster: one value per pixel and band | Point cloud: x, y, z and attributes for every point |
+| Describes spectral properties (e.g. vegetation vigour) | Describes structure (e.g. terrain, canopy height, single trees) |
+| Mainly sees the top of the canopy | Several returns per pulse: canopy, understory and ground |
+
+Lidar has not been covered yet. This exercise therefore also **simulates a situation you will come across again and again**, in your thesis and later at work: you are faced with a new type of data and a new tool, and you have to find your own way into it. The `lidR` package comes with an extensive tutorial, the **lidR book**. Learning how to use such a tutorial efficiently is a skill in itself, and this week is a good opportunity to practise it.
+
+### Learning objectives
+
+- explain the basic principles of lidar and the products derived from it (DTM, DSM, CHM);
+- read, subset and visualise lidar point clouds in R;
+- derive a digital terrain model, a digital surface model and a canopy height model;
+- detect single trees and segment their crowns;
+- use a software tutorial to find and adapt the methods you need.
+
+::: {.callout-note}
+## Preparation
+
+Use `lidR` and `terra`. Read the two NEON pages in section 1 **before** you start with R (about 30–45 minutes together).
+
+Berlin has an open data policy, and the data of the lidar surveys are freely available via the geo portal of Berlin). The amount of data is enormous, so we focus on a small patch. I have chosen a tile from Grunewald, but you are free to download the data and choose another tile (be aware that the files are quite large). You find the data in the FU-Box: [Link FU-Box](https://box.fu-berlin.de/s/xXJ5retoYgR64EY). The forest stand data for the optional extension are in the folder `additionaldata`.
+
+The original data and some information can be found here: https://gdi.berlin.de/geonetwork/srv/ger/catalog.search#/metadata/85a97801-36bb-4627-8790-f5e53b1e38b3
+:::
+
+::: {.callout-important}
+## Homework
+
+This exercise is the homework for the LiDAR unit. **Submission deadline: 12 January** (see section 9). You can work on it this week or in the first week of January. There is no need to spend your holidays on it. During the regular seminar times I am available for questions and support.
+:::
+
+## 1. Before you start: the concepts
+
+Before you open R, make sure you understand what the data are and what you want to derive from them. Two short pages by NEON (National Ecological Observatory Network) give a good introduction:
+
+- [The Basics of LiDAR](https://www.neonscience.org/resources/learning-hub/tutorials/lidar-basics): how lidar works, pulses and returns, point clouds and their attributes.
+- [What is a CHM, DSM and DTM?](https://www.neonscience.org/chm-dsm-dtm-gridded-lidar-data): the raster products you will derive in this exercise.
+
+Optional: a short [video overview of lidar data](https://www.youtube.com/watch?v=EYbhNSUnIdU).
+
+**Discuss:**
+
+- **Question A:** Why can a lidar sensor measure the ground below a forest canopy, whereas Sentinel-2 cannot?
+- **Question B:** What is the difference between a DSM and a DTM? How do you get a canopy height model from them?
+- **Question C:** A single laser pulse can produce several returns. Which parts of a tree and its surroundings could each return come from?
+
+## 2. Working with a new topic and a new tool
+
+This week, the main resource is not a ready-made script but the [lidR book](https://r-lidar.github.io/lidRbook/). A few strategies that help:
+
+1. **Understand the concept first, then the code.** Know what the data are and what you want to derive before you start coding (section 1).
+2. **Get an overview before you dive in.** Skim the table of contents and find the chapters that match your tasks (section 3). You do not need to read everything.
+3. **Run the examples first, then adapt them.** Start with the code as it is in the tutorial, then change it step by step to fit our data. Work with a small subset; this saves a lot of waiting time.
+4. **Compare your results with the tutorial.** Do your plots look similar? If not, something in your data or parameters differs.
+5. **Use the help pages and error messages.** `?function_name` shows all arguments and their defaults. Read error messages carefully and search for them online; others have usually had the same problem.
+6. **Be aware that tutorials are not always linear.** Some examples use objects or functions that are only introduced later in the tutorial. If something does not work, check whether you have skipped a step.
+7. **Keep notes in your script.** Comment what you did and why, including what did not work. This will help you later and in your own projects.
+
+Don't worry if not everything works right away. Finding your way around a new tool is part of the exercise.
+
+## 3. Where to look in the lidR book
+
+| Task | Chapter in the lidR book |
+|:---|:---|
+| Read the data, check attributes | [Reading, Querying & Validating](https://r-lidar.github.io/lidRbook/io.html) |
+| 3D plots, voxels, cross sections | [Plotting](https://r-lidar.github.io/lidRbook/view.html) |
+| Ground points | [Ground Classification](https://r-lidar.github.io/lidRbook/gnd.html) |
+| DTM | [Digital terrain model](https://r-lidar.github.io/lidRbook/dtm.html) |
+| Height above ground | [Height normalization](https://r-lidar.github.io/lidRbook/normalization.html) |
+| DSM and CHM | [Digital Surface Model and Canopy Height model](https://r-lidar.github.io/lidRbook/dsm.html) |
+| Tree tops and crowns | [Individual tree detection and segmentation](https://r-lidar.github.io/lidRbook/itd.html) |
+
+**Read the help:** Before you derive a DTM, find out whether the points in our tile are already classified. Which class code stands for ground, and do you still need the chapter on ground classification?
+
+## 4. Read the data
+
+```{r}
+#| label: setup-lidar
+
+# Run this once if the packages are not installed yet:
+# install.packages(c("lidR", "terra"))
+
+# Load lidR for point clouds and terra for raster data.
+library(lidR)
+library(terra)
+
+# Set your working directory.
+# Replace this example path with your own.
+setwd("Y:/your/working/directory")
+
+# Read the lidar tile.
+# Replace the file name with the name of the tile from the FU-Box.
+las <- readLAS("data/lidar/your_tile.laz")
+
+# Print a summary: extent, number of points, point density, CRS.
+las
+```
+
+1. Read the lidar data and inspect the summary. How many points does the tile contain, and what is the point density?
+2. Create a **subset** of about 100 m × 100 m. This makes it easier to see details and saves computing time. Useful functions are `ext(las)` and `clip_rectangle(las, xmin, ymin, xmax, ymax)`.
+
+**Discuss:** Which attributes are stored for each point? Which of them did you already know from the NEON pages?
+
+## 5. Visualise the point cloud
+
+1. Create a simple 3D plot of your subset.
+2. Create a voxel plot.
+3. *Additional:* plot a cross section through the forest.
+
+Please be aware that some of the examples in the tutorial only work if you have already used functions that are explained later in the tutorial. This is, for instance, the case for the overlay plots.
+
+**Discuss:** Can you recognise single trees, gaps and the ground in the 3D plot? What does a voxel represent?
+
+## 6. Digital terrain model
+
+1. Use one of the methods provided in the tutorial to derive a DTM.
+2. Plot the DTM.
+3. Briefly explain which method you chose and why.
+4. *Additional:* create a hillshade from your DTM.
+
+## 7. Digital surface model and canopy height model
+
+1. Derive a DSM and plot it.
+2. Derive a CHM and plot it.
+
+For the CHM, you first need to **normalise** the point cloud, using the DTM you have just created. Normalisation subtracts the terrain height from the original point heights:
+
+`data.normalized = data - dtm`
+
+After normalisation, the terrain surface equals 0, and the heights describe the **height above ground**.
+
+**Discuss:** Compare your DSM and your CHM. Why do they look different, even though both describe the top of the canopy?
+
+## 8. Tree detection and segmentation
+
+"Individual tree detection (ITD) is the process of spatially locating trees and extracting height information. Individual tree segmentation (ITS) is the process of individually delineating detected trees." (taken from the lidR book)
+
+1. Identify single trees (tree tops).
+2. Segment the tree crowns.
+
+If you receive an error message like `Error in st_crs.character(terra::crs(.x)) : invalid crs:`, define the correct coordinate system:
+
+```{r}
+#| label: fix-crs
+crs(smoothed) <- "EPSG:25833"
+```
+
+**Discuss:** Do the results look satisfactory? Where do detection and segmentation work well, and where not? How do the parameters you choose (e.g. the window size) change the result?
+
+## 9. Homework — submission
+
+1. **Work through sections 4–8** and document your workflow in a commented R script. Note which tutorial chapters and functions you used.
+2. **Create the main outputs:** a plot of your DTM, of your CHM and of your tree segmentation (the whole subset or a detail).
+3. **Answer briefly** (a few sentences each):
+    - Which DTM method did you use, and why?
+    - Do the tree detection and segmentation results look satisfactory? Where do they work well, where not, and why?
+    - What helped you most when working with the tutorial, and what was difficult?
+
+**Submit via Moodle by 12 January:** a clearly structured, commented `.R` or `.qmd` script and a short report (pdf, max. 3 pages) with the three plots and your answers. The optional extension does not need to be submitted, but you are welcome to include it.
+
+## Optional extension — compare with forest stand data
+
+The core workflow ends above. The folder `additionaldata` contains the forest stand data of Berlin ("Alters- und Bestandesstruktur der Wälder", 2014) from FIS-Broker.
+
+1. Plot the stand boundaries on top of your CHM. Can you see patterns and structures in the lidar data that could be related to the forest stands?
+2. Compare the heights of your CHM with the stand heights in the attribute table for a few stands. Do they match?
+
+**Question:** What could explain differences between the CHM and the stand heights? Keep in mind that the forest stand data are from 2014.
+
+Detailed information on the attributes can be found at [Geodatensuche](https://gdi.berlin.de/geonetwork/srv/ger/catalog.search#/metadata/ea216e7d-77ca-3f96-847a-27166b111d31) (only in German) and in the [technical description](https://gdi.berlin.de/data/ua_forstbetriebskarte_2014/docs/Datenformatbeschreibung_05_04_forstbetriebskarte2014.pdf). The age classes are not linked correctly at the end of the pdf, so a copy of the html file is also in the folder `additionaldata`.
+
+## References
+
+- [NEON — The Basics of LiDAR](https://www.neonscience.org/resources/learning-hub/tutorials/lidar-basics): principles of lidar, returns and point cloud attributes.
+- [NEON — What is a CHM, DSM and DTM?](https://www.neonscience.org/chm-dsm-dtm-gridded-lidar-data): raster products derived from lidar.
+- [The lidR book](https://r-lidar.github.io/lidRbook/): tutorial for the `lidR` package.
+
+*This exercise introduces lidar point clouds and the main products derived from them. Lidar metrics will be covered in an additional tutorial.*
