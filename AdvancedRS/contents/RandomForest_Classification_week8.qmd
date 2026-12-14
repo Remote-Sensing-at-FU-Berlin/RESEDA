@@ -431,37 +431,6 @@ write.csv(data.frame(sample_id = validation$sample_id,
                      reference = validation$landcover,
                      predicted = validation_prediction),
           file.path(out_dir, "validation_predictions.csv"), row.names = FALSE)                             
-confusion <- table(Reference = validation$landcover,
-                   Predicted = validation_prediction)
-confusion
-
-# Fraction of validation points with matching labels.
-overall_accuracy <- sum(diag(confusion)) / sum(confusion)
-overall_accuracy
-
-# Producer's accuracy: correct / all reference points of that class.
-producer_accuracy <- diag(confusion) / rowSums(confusion)
-
-# User's accuracy: correct / all points predicted as that class.
-user_accuracy <- diag(confusion) / colSums(confusion)
-user_accuracy[colSums(confusion) == 0] <- NA
-class_accuracy <- data.frame(class = class_names,
-                             producer_accuracy = as.numeric(producer_accuracy),
-                             user_accuracy = as.numeric(user_accuracy))
-class_accuracy
-
-# Save the results in this run's output folder.
-write.csv(as.data.frame.matrix(confusion),
-          file.path(out_dir, "confusion_matrix.csv"))
-write.csv(class_accuracy, file.path(out_dir, "class_accuracy.csv"), row.names = FALSE)
-write.csv(data.frame(model = basename(out_dir),
-                     n_validation = nrow(validation),
-                     overall_accuracy = overall_accuracy),
-          file.path(out_dir, "accuracy_summary.csv"), row.names = FALSE)
-write.csv(data.frame(sample_id = validation$sample_id,
-                     reference = validation$landcover,
-                     predicted = validation_prediction),
-          file.path(out_dir, "validation_predictions.csv"), row.names = FALSE)
 ```
 
 Rows are reference classes; columns are predicted classes. Entries on the diagonal are correct predictions. Accuracy values are proportions: multiply by 100 to obtain percentages. `NA` for user's accuracy means that no validation points were predicted as that class.
